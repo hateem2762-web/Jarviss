@@ -20,6 +20,7 @@ export type ActionIntent =
   | 'capture_screen_note'
   | 'open_news_broadcast'
   | 'elaborate_news'
+  | 'run_ui_workflow'
   | 'none';
 
 export const ACTION_INTENT_LABELS: Record<ActionIntent, string> = {
@@ -36,6 +37,7 @@ export const ACTION_INTENT_LABELS: Record<ActionIntent, string> = {
   capture_screen_note: 'Ekranı Not Al',
   open_news_broadcast: 'Gündem Bülteni',
   elaborate_news: 'Haberi Detaylandır',
+  run_ui_workflow: 'Ekranda İşlem Yürüt',
   none: 'Yanıt',
 };
 
@@ -49,12 +51,28 @@ export function normalizeActionIntent(value?: string | null): ActionIntent {
 
 export type ActionExecutionStatus = 'PENDING' | 'EXECUTED' | 'FAILED';
 
+export type AgentStepType =
+  | 'navigate'
+  | 'click_target'
+  | 'type_text'
+  | 'wait'
+  | 'open_external';
+
+export interface AgentStep {
+  type: AgentStepType;
+  target: string;
+  value?: string;
+  label?: string;
+  delayMs?: number;
+}
+
 export interface JarvisAction {
   intent: ActionIntent;
   target: string;
   minutes: number | null;
   seconds: number | null;
   message: string;
+  steps?: AgentStep[];
 }
 
 export function getTotalDelayMillis(action: JarvisAction): number {
@@ -86,6 +104,7 @@ export function toPrettyActionJson(action: JarvisAction): string {
       minutes: action.minutes,
       seconds: action.seconds,
       message: action.message,
+      ...(action.steps && action.steps.length > 0 ? { steps: action.steps } : {}),
     },
     null,
     2
@@ -184,6 +203,7 @@ export interface JarvisPreferences {
   proactiveAlertsEnabled: boolean;
   importanceThreshold: number;
   newsAirGestureEnabled: boolean;
+  visibleAgentMode: boolean;
   manualProfilePackageName: string;
   manualProfileName: string;
 }

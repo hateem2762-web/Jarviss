@@ -417,6 +417,7 @@ export const NewsBroadcastScreen: React.FC<NewsBroadcastScreenProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              data-jarvis-target="news-pause-button"
               onClick={handleTogglePause}
               disabled={items.length === 0 || isLoading}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--jarvis-surface-variant)] border border-[var(--jarvis-outline-variant)] text-xs font-mono-hud text-[var(--jarvis-on-surface)] hover:border-[var(--jarvis-outline)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
@@ -427,6 +428,7 @@ export const NewsBroadcastScreen: React.FC<NewsBroadcastScreenProps> = ({
 
             <button
               type="button"
+              data-jarvis-target="news-refresh-button"
               onClick={onRefresh}
               disabled={isLoading}
               title="Bülteni yenile"
@@ -561,6 +563,7 @@ export const NewsBroadcastScreen: React.FC<NewsBroadcastScreenProps> = ({
               <>
                 <button
                   type="button"
+                  data-jarvis-target="news-prev-button"
                   onClick={goPrev}
                   aria-label="Önceki haber"
                   className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-[#090B0F]/70 border border-white/15 text-white items-center justify-center hover:bg-[#090B0F]/90 cursor-pointer"
@@ -569,6 +572,7 @@ export const NewsBroadcastScreen: React.FC<NewsBroadcastScreenProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-jarvis-target="news-next-button"
                   onClick={goNext}
                   aria-label="Sonraki haber"
                   className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-[#090B0F]/70 border border-white/15 text-white items-center justify-center hover:bg-[#090B0F]/90 cursor-pointer"
@@ -614,6 +618,7 @@ export const NewsBroadcastScreen: React.FC<NewsBroadcastScreenProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    data-jarvis-target="news-elaborate-button"
                     onClick={onElaborateCurrent}
                     disabled={isElaborating}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/20 border border-sky-400/45 text-xs font-mono-hud text-sky-200 hover:bg-sky-500/30 disabled:opacity-50 cursor-pointer whitespace-nowrap"

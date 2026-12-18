@@ -2,6 +2,7 @@ import {
   formatActionDurationLabel,
   getTotalDelayMillis,
   type ActionExecutionStatus,
+  type AgentStep,
   type InstalledAppInfo,
   type JarvisAction,
   type JarvisDestination,
@@ -34,6 +35,12 @@ export interface WebActionRuntimeCallbacks {
   getVolumeState: () => { level: number; muted: boolean };
   getActiveScreenText: () => { text: string; sourceAppName: string };
   onElaborateActiveNews: () => Promise<{ found: boolean; detail: string }>;
+  getVisibleAgentMode: () => boolean;
+  onRunVisibleWorkflow: (
+    steps: AgentStep[]
+  ) => Promise<{ completedSteps: number; failedStepLabel?: string; aborted?: boolean }>;
+  onUpdateUserContext: (ctx: string) => void;
+  onToggleSettingByTargetId: (targetId: string) => string | null;
 }
 
 const APP_ALIASES: Record<string, string[]> = {
@@ -110,12 +117,147 @@ export function launchSafeExternalLink(url: string): void {
   document.body.removeChild(a);
 }
 
+async function navigateVisiblyOrDirect(
+  destination: JarvisDestination,
+  label: string,
+  callbacks: WebActionRuntimeCallbacks
+): Promise<void> {
+  if (callbacks.getVisibleAgentMode()) {
+    await callbacks.onRunVisibleWorkflow([{ type: 'navigate', target: destination, label }]);
+  } else {
+    callbacks.onNavigate(destination);
+  }
+}
+
+function executeWorkflowInBackground(
+  steps: AgentStep[],
+  action: JarvisAction,
+  callbacks: WebActionRuntimeCallbacks
+): ActionExecutionResult {
+  const titleStep = steps.find(
+    (s) => s.type === 'type_text' && s.target === 'notes-title-input'
+  );
+  const contentStep = steps.find(
+    (s) => s.type === 'type_text' && s.target === 'notes-content-input'
+  );
+
+  // Silent background note creation
+  if (contentStep || titleStep || action.target.startsWith('notes_create')) {
+    const content = contentStep?.value?.trim() || action.message.trim();
+    const title = titleStep?.value?.trim() || 'Hızlı Not';
+    if (content || titleStep?.value?.trim()) {
+      callbacks.onAddNote({
+        title,
+        content,
+        sourcePackage: 'jarvis.background',
+        sourceAppName: 'JARVIS (Arka Plan)',
+      });
+      return {
+        status: 'EXECUTED',
+        detail: `Arka planda Not Defteri'ne kaydedildi: "${content || title}".`,
+      };
+    }
+  }
+
+  // Silent background context update
+  const ctxStep = steps.find(
+    (s) => s.type === 'type_text' && s.target === 'setting-user-context-input'
+  );
+  if (ctxStep && typeof ctxStep.value === 'string') {
+    callbacks.onUpdateUserContext(ctxStep.value);
+    return {
+      status: 'EXECUTED',
+      detail: 'Arka planda kullanıcı bağlamı güncellendi.',
+    };
+  }
+
+  // Silent background setting toggles
+  const settingToggleSteps = steps.filter(
+    (s) =>
+      s.type === 'click_target' &&
+      s.target.startsWith('setting-') &&
+      s.target !== 'setting-save-context-button'
+  );
+  if (settingToggleSteps.length > 0) {
+    const summaries = settingToggleSteps
+      .map((s) => callbacks.onToggleSettingByTargetId(s.target))
+      .filter((msg): msg is string => Boolean(msg));
+    if (summaries.length > 0) {
+      return {
+        status: 'EXECUTED',
+        detail: `Arka planda uygulandı: ${summaries.join(', ')}`,
+      };
+    }
+  }
+
+  // Silent navigation / external actions
+  for (const step of steps) {
+    if (step.type === 'navigate') {
+      const targetUpper = step.target.toUpperCase();
+      if (
+        targetUpper === 'ASSISTANT' ||
+        targetUpper === 'NEWS' ||
+        targetUpper === 'NOTES' ||
+        targetUpper === 'COORDINATES' ||
+        targetUpper === 'REMINDERS' ||
+        targetUpper === 'SETTINGS'
+      ) {
+        callbacks.onNavigate(targetUpper);
+      }
+    } else if (step.type === 'open_external') {
+      launchSafeExternalLink(step.target);
+    }
+  }
+
+  return {
+    status: 'EXECUTED',
+    detail: action.message.trim() || 'İşlem arka planda tamamlandı.',
+  };
+}
+
 export async function executeJarvisAction(
   action: JarvisAction,
   activeProfilePackage: string | null,
   callbacks: WebActionRuntimeCallbacks
 ): Promise<ActionExecutionResult> {
+  const isVisible = callbacks.getVisibleAgentMode();
+
   switch (action.intent) {
+    case 'run_ui_workflow': {
+      const steps = action.steps ?? [];
+      if (steps.length === 0) {
+        return {
+          status: 'FAILED',
+          detail: 'Yürütülecek ekran işlem adımları oluşturulamadı.',
+        };
+      }
+
+      if (!isVisible) {
+        return executeWorkflowInBackground(steps, action, callbacks);
+      }
+
+      const result = await callbacks.onRunVisibleWorkflow(steps);
+      if (result.aborted) {
+        return {
+          status: 'FAILED',
+          detail: 'Görünür ekran işlemi kullanıcı tarafından durduruldu.',
+        };
+      }
+      if (result.failedStepLabel) {
+        return {
+          status: 'FAILED',
+          detail: `Adım tamamlanamadı: ${result.failedStepLabel}`,
+        };
+      }
+      return {
+        status: 'EXECUTED',
+        detail:
+          action.message.trim()
+            ? `Ekranda tamamlandı (${result.completedSteps} adım): "${action.message.trim()}"`
+            : `Ekranda ${result.completedSteps} adımlı işlem tamamlandı.`,
+      };
+    }
+
     case 'open_app': {
       const query = action.target.trim();
       if (!query) {
@@ -126,15 +268,15 @@ export async function executeJarvisAction(
         return { status: 'FAILED', detail: `Cihazda "${query}" uygulaması bulunamadı.` };
       }
       if (matched.packageName === 'com.android.settings') {
-        callbacks.onNavigate('SETTINGS');
+        await navigateVisiblyOrDirect('SETTINGS', 'Ayarlar ekranı açılıyor', callbacks);
         return { status: 'EXECUTED', detail: `${matched.label} açıldı.` };
       }
       if (matched.packageName === 'com.google.android.keep') {
-        callbacks.onNavigate('NOTES');
+        await navigateVisiblyOrDirect('NOTES', 'Notlar ekranı açılıyor', callbacks);
         return { status: 'EXECUTED', detail: `${matched.label} (Not Defteri) açıldı.` };
       }
       if (matched.packageName === 'com.google.android.deskclock') {
-        callbacks.onNavigate('REMINDERS');
+        await navigateVisiblyOrDirect('REMINDERS', 'Alarmlar ekranı açılıyor', callbacks);
         return { status: 'EXECUTED', detail: `${matched.label} (Alarmlar) açıldı.` };
       }
       if (matched.webUrl) {
@@ -196,6 +338,15 @@ export async function executeJarvisAction(
         isCompleted: false,
         createdAtMillis: now,
       });
+      if (isVisible) {
+        await callbacks.onRunVisibleWorkflow([
+          {
+            type: 'navigate',
+            target: 'REMINDERS',
+            label: `Alarmlar ekranında hatırlatıcı gösteriliyor (${durationLabel})`,
+          },
+        ]);
+      }
       return {
         status: 'EXECUTED',
         detail: `${durationLabel} sonra için kuruldu: "${reminderText}"`,
@@ -203,7 +354,7 @@ export async function executeJarvisAction(
     }
 
     case 'go_home': {
-      callbacks.onNavigate('ASSISTANT');
+      await navigateVisiblyOrDirect('ASSISTANT', 'Ana ekrana dönülüyor', callbacks);
       return { status: 'EXECUTED', detail: 'Ana ekrana dönüldü.' };
     }
 
@@ -292,7 +443,7 @@ export async function executeJarvisAction(
     }
 
     case 'open_system_settings': {
-      callbacks.onNavigate('SETTINGS');
+      await navigateVisiblyOrDirect('SETTINGS', 'Ayarlar ekranına giriliyor', callbacks);
       const target = action.target.trim() || 'settings';
       return {
         status: 'EXECUTED',
@@ -319,6 +470,9 @@ export async function executeJarvisAction(
           sourcePackage: 'web.workspace',
           sourceAppName: screenData.sourceAppName,
         });
+        if (isVisible) {
+          await navigateVisiblyOrDirect('NOTES', 'Notlar ekranına giriliyor', callbacks);
+        }
         return {
           status: 'EXECUTED',
           detail: `Not Defteri'ne kaydedildi: "${aiNote.title}" (${screenData.sourceAppName})`,
@@ -331,6 +485,9 @@ export async function executeJarvisAction(
           sourcePackage: 'web.workspace',
           sourceAppName: screenData.sourceAppName,
         });
+        if (isVisible) {
+          await navigateVisiblyOrDirect('NOTES', 'Notlar ekranına giriliyor', callbacks);
+        }
         return {
           status: 'EXECUTED',
           detail: `Not Defteri'ne ham metin kaydedildi (${err instanceof Error ? err.message : 'yerel kayıt'}).`,
@@ -339,7 +496,7 @@ export async function executeJarvisAction(
     }
 
     case 'open_news_broadcast': {
-      callbacks.onNavigate('NEWS');
+      await navigateVisiblyOrDirect('NEWS', 'Gündem kanalına giriliyor', callbacks);
       return {
         status: 'EXECUTED',
         detail: 'JARVIS Haber Kanalı açılıyor.',
@@ -347,6 +504,12 @@ export async function executeJarvisAction(
     }
 
     case 'elaborate_news': {
+      if (isVisible) {
+        await callbacks.onRunVisibleWorkflow([
+          { type: 'navigate', target: 'NEWS', label: 'Haber kanalına geçiliyor' },
+          { type: 'click_target', target: 'news-elaborate-button', label: 'Haberi Detaylandır butonuna basılıyor' },
+        ]);
+      }
       const res = await callbacks.onElaborateActiveNews();
       if (!res.found) {
         return {

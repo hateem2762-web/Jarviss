@@ -30,6 +30,7 @@ export const DEFAULT_PREFERENCES: JarvisPreferences = {
   proactiveAlertsEnabled: true,
   importanceThreshold: 7,
   newsAirGestureEnabled: false,
+  visibleAgentMode: false,
   manualProfilePackageName: GENERAL_PROFILE_PACKAGE,
   manualProfileName: GENERAL_PROFILE_NAME,
 };

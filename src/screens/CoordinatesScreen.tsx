@@ -107,6 +107,7 @@ export const CoordinatesScreen: React.FC<CoordinatesScreenProps> = ({
 
             <button
               type="button"
+              data-jarvis-target="coords-profile-button"
               onClick={() => setShowProfilePicker(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--jarvis-surface-variant)] text-xs font-mono-hud text-[var(--jarvis-on-surface)] hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0"
             >
@@ -117,6 +118,7 @@ export const CoordinatesScreen: React.FC<CoordinatesScreenProps> = ({
 
           <button
             type="button"
+            data-jarvis-target="coords-crosshair-button"
             onClick={onStartCrosshair}
             className="w-full py-2.5 px-4 rounded-[14px] bg-[var(--jarvis-primary)] text-[var(--jarvis-on-primary)] font-display font-medium text-sm flex items-center justify-center gap-2 hover:opacity-90 cursor-pointer"
           >

@@ -299,6 +299,8 @@ function ActionIntentIcon({ intent }: { intent: ActionIntent }) {
       return <Settings className={cls} />;
     case 'capture_screen_note':
       return <NotebookPen className={cls} />;
+    case 'run_ui_workflow':
+      return <MousePointerClick className={cls} />;
     default:
       return <Code2 className={cls} />;
   }

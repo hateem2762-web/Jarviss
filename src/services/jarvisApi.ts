@@ -32,6 +32,7 @@ export async function askJarvisApi(params: {
   installedApps: InstalledAppInfo[];
   savedCoordinateLabels: string[];
   activeProfileLabel: string;
+  visibleAgentMode: boolean;
 }): Promise<JarvisAiReply> {
   const response = await fetch('/api/jarvis/ask', {
     method: 'POST',

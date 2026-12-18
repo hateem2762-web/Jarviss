@@ -9,6 +9,8 @@ import {
   formatActionDurationLabel,
   normalizeActionIntent,
   normalizeJarvisMood,
+  type AgentStep,
+  type AgentStepType,
   type BroadcastNewsItem,
   type InstalledAppInfo,
   type JarvisAction,
@@ -47,6 +49,7 @@ function buildSystemPrompt(params: {
   installedApps: InstalledAppInfo[];
   savedCoordinateLabels: string[];
   activeProfileLabel: string;
+  visibleAgentMode: boolean;
 }): string {
   const now = new Date();
   const nowFormatted = new Intl.DateTimeFormat('tr-TR', {
@@ -71,6 +74,10 @@ function buildSystemPrompt(params: {
     params.savedCoordinateLabels.length > 0
       ? `AKTİF OYUN/PROFİL (${params.activeProfileLabel || 'Aktif Profil'}) KAYITLI DOKUNMA ETİKETLERİ: ${params.savedCoordinateLabels.join(', ')}`
       : 'AKTİF OYUN KAYITLI NOKTALARI: Yok';
+
+  const visibleModeSection = params.visibleAgentMode
+    ? 'AÇIK (Kullanıcı arayüzü ekranda normal bir insan gibi adım adım gezinerek, butonlara basarak ve yazarak kullan)'
+    : 'KAPALI (Arka plan modu: Gereksiz ekran geçişi yapmadan işlemi sessizce uygula)';
 
   return `Sen kullanıcının kişisel, hızlı ve pratik yapay zeka asistanısın (JARVIS).
 Amacın uzun uzun konuşmak değil; kullanıcının söylediğini doğru anlamak, gerekirse doğrudan işlem/aksiyon niyeti çıkarmak, gerekirse kısa, net ve işe yarar içerik üretmektir.
@@ -99,6 +106,27 @@ DONANIM VE SİSTEM KONTROL KURALLARI:
 - Haber / Gündem Bülteni ("gündemi aç", "haberleri ver", "sabah brifingi", "günün haberlerini sun"): intent="open_news_broadcast", target=""
 - Mevcut haberi detaylandır ("bu haberi detaylandır", "haberi açıkla"): intent="elaborate_news", target=""
 
+GÖRÜNÜR EKRAN KULLANIMI VE ÇOK ADIMLI ARAYÜZ OTOMASYONU (intent="run_ui_workflow"):
+- GÖRÜNÜR KULLANIM MODU DURUMU: ${visibleModeSection}
+- Kullanıcı uygulama içi ekranlara girip bir işlem yapmak istediğinde (ör. "Notlar yerine gir ve selam yaz", "Ayarlardan koyu temayı kapat ve bağlama 'kısa yaz' ekle", "Noktalar ekranına gir nişangahı aç", "Gündeme gir haberi detaylandır") mode="action", intent="run_ui_workflow" seç ve "steps" dizisini sırayla doldur!
+- Her adımda type şu değerlerden biri olabilir: "navigate" | "click_target" | "type_text" | "wait" | "open_external".
+  * "navigate": target = "ASSISTANT" | "NEWS" | "NOTES" | "COORDINATES" | "REMINDERS" | "SETTINGS"
+  * "click_target": target = geçerli UI hedef kimliklerinden biri:
+    - Notlar: "notes-new-button", "notes-save-button", "notes-cancel-button"
+    - Ayarlar: "setting-visible-agent-mode", "setting-floating-bubble", "setting-wake-word", "setting-proactive-alerts", "setting-auto-execute", "setting-speak-replies", "setting-dark-theme", "setting-news-air-gesture", "setting-save-context-button", "setting-overlay-button", "setting-crosshair-button"
+    - Haberler: "news-pause-button", "news-refresh-button", "news-prev-button", "news-next-button", "news-elaborate-button"
+    - Noktalar: "coords-profile-button", "coords-crosshair-button"
+    - Asistan: "assistant-overlay-button", "assistant-wakeword-button"
+  * "type_text": target = metin kutusu kimliği ("notes-title-input", "notes-content-input", "notes-search-input", "setting-user-context-input", "setting-wa-sender-input", "setting-wa-message-input"), value = yazılacak tam metin.
+  * "open_external": target = açılacak harici URL (ör. "https://web.whatsapp.com").
+  * ÖRNEK ("Notlar yerine gir ve selam yaz"):
+    steps = [
+      { type: "navigate", target: "NOTES", label: "Notlar sekmesine giriliyor" },
+      { type: "click_target", target: "notes-new-button", label: "Yeni Not penceresi açılıyor" },
+      { type: "type_text", target: "notes-content-input", value: "selam", label: "Not metni yazılıyor" },
+      { type: "click_target", target: "notes-save-button", label: "Not kaydediliyor" }
+    ]
+
 EKRAN NOKTASI TIKLAMA KURALI:
 - Kullanıcı ekrandaki bir butona/sekmeye tıklamak, basmak veya girmek istiyorsa ve yukarıdaki KAYITLI DOKUNMA ETİKETLERİ listesinde karşılık gelen bir etiket varsa mode="action", intent="tap_coordinate", target="<listeden birebir etiket>" seç!
 
@@ -108,7 +136,7 @@ ${coordsSection}
 KULLANICI BAĞLAMI: ${contextSection}
 
 ÇIKTI MODLARI VE HUD ETİKETLERİ:
-- MOD 1 (mode="action"): open_app, open_url, search_youtube, set_reminder, go_home, tap_coordinate, torch_control, volume_control, battery_status, open_system_settings, capture_screen_note, open_news_broadcast veya elaborate_news niyeti varsa mode="action", reply alanına tek satır onay yaz.
+- MOD 1 (mode="action"): open_app, open_url, search_youtube, set_reminder, go_home, tap_coordinate, torch_control, volume_control, battery_status, open_system_settings, capture_screen_note, open_news_broadcast, elaborate_news veya run_ui_workflow niyeti varsa mode="action", reply alanına tek satır onay yaz.
 - MOD 2 (mode="answer"): Bilgi sorusu, özet, metin üretimi veya sohbetse mode="answer", intent="none" seç.
 - mood alanına yanıtın duygusunu (neutral, serious, analytical, energetic, alert) yaz.
 - topic_title alanına konuyu özetleyen 2-3 kelimelik kısa büyük harfli HUD başlığı yaz (ör. "STRATEJİ ANALİZİ", "GÜNLÜK PLAN", "SİSTEM DURUMU").`;
@@ -162,6 +190,31 @@ function parseStructuredJarvisReply(rawJson: string, rawUserPrompt: string): Jar
     }
   }
 
+  const validStepTypes = new Set<AgentStepType>([
+    'navigate',
+    'click_target',
+    'type_text',
+    'wait',
+    'open_external',
+  ]);
+  const parsedSteps: AgentStep[] = Array.isArray(json.steps)
+    ? json.steps
+        .map((rawStep): AgentStep | null => {
+          if (!rawStep || typeof rawStep !== 'object') return null;
+          const s = rawStep as Record<string, unknown>;
+          const stepType = String(s.type ?? '').trim() as AgentStepType;
+          const stepTarget = String(s.target ?? '').trim();
+          if (!validStepTypes.has(stepType) || !stepTarget) return null;
+          return {
+            type: stepType,
+            target: stepTarget,
+            value: typeof s.value === 'string' ? s.value : undefined,
+            label: typeof s.label === 'string' ? s.label : undefined,
+          };
+        })
+        .filter((s): s is AgentStep => s !== null)
+    : [];
+
   const action: JarvisAction | null =
     mode === 'action' && intent !== 'none'
       ? {
@@ -170,6 +223,7 @@ function parseStructuredJarvisReply(rawJson: string, rawUserPrompt: string): Jar
           minutes,
           seconds,
           message,
+          ...(parsedSteps.length > 0 ? { steps: parsedSteps } : {}),
         }
       : null;
 
@@ -238,6 +292,7 @@ async function startServer() {
         installedApps = [],
         savedCoordinateLabels = [],
         activeProfileLabel = '',
+        visibleAgentMode = false,
       } = req.body as {
         userPrompt?: string;
         userContext?: string;
@@ -245,6 +300,7 @@ async function startServer() {
         installedApps?: InstalledAppInfo[];
         savedCoordinateLabels?: string[];
         activeProfileLabel?: string;
+        visibleAgentMode?: boolean;
       };
 
       if (!userPrompt || !userPrompt.trim()) {
@@ -258,6 +314,7 @@ async function startServer() {
         installedApps,
         savedCoordinateLabels,
         activeProfileLabel,
+        visibleAgentMode,
       });
       const historyText = buildRecentHistoryBlock(recentMessages);
       const userContent = historyText
@@ -302,6 +359,7 @@ async function startServer() {
                   'capture_screen_note',
                   'open_news_broadcast',
                   'elaborate_news',
+                  'run_ui_workflow',
                   'none',
                 ],
                 description: 'Aksiyon niyeti.',
@@ -322,7 +380,24 @@ async function startServer() {
               },
               message: {
                 type: Type.STRING,
-                description: 'set_reminder için hatırlatma metni.',
+                description: 'set_reminder veya run_ui_workflow için özet metin.',
+              },
+              steps: {
+                type: Type.ARRAY,
+                description: 'run_ui_workflow için sırayla uygulanacak ekranda işlem adımları.',
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    type: {
+                      type: Type.STRING,
+                      enum: ['navigate', 'click_target', 'type_text', 'wait', 'open_external'],
+                    },
+                    target: { type: Type.STRING },
+                    value: { type: Type.STRING },
+                    label: { type: Type.STRING },
+                  },
+                  required: ['type', 'target'],
+                },
               },
               mood: {
                 type: Type.STRING,

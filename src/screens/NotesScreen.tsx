@@ -61,6 +61,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
 
           <button
             type="button"
+            data-jarvis-target="notes-new-button"
             onClick={() => setShowCreateDialog(true)}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--jarvis-surface-variant)] text-xs font-mono-hud text-[var(--jarvis-on-surface)] hover:opacity-90 cursor-pointer whitespace-nowrap"
           >
@@ -89,6 +90,7 @@ export const NotesScreen: React.FC<NotesScreenProps> = ({
                 <Search className="w-4 h-4 text-[var(--jarvis-on-surface-muted)] absolute left-3.5 pointer-events-none" />
                 <input
                   type="text"
+                  data-jarvis-target="notes-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Notlarda ara…"
@@ -234,6 +236,7 @@ const NoteDetailEditDialog: React.FC<{
           </label>
           <input
             type="text"
+            data-jarvis-target="notes-edit-title-input"
             value={titleDraft}
             onChange={(e) => setTitleDraft(e.target.value)}
             className="w-full rounded-xl bg-[var(--jarvis-bg)] border border-[var(--jarvis-outline-variant)] focus:border-[var(--jarvis-primary)] focus:outline-none px-3 py-2 text-sm text-[var(--jarvis-on-surface)]"
@@ -245,6 +248,7 @@ const NoteDetailEditDialog: React.FC<{
             İçerik
           </label>
           <textarea
+            data-jarvis-target="notes-edit-content-input"
             value={contentDraft}
             onChange={(e) => setContentDraft(e.target.value)}
             rows={6}
@@ -280,6 +284,7 @@ const NoteDetailEditDialog: React.FC<{
             </button>
             <button
               type="button"
+              data-jarvis-target="notes-edit-save-button"
               disabled={!titleDraft.trim() && !contentDraft.trim()}
               onClick={() => onSave(titleDraft, contentDraft)}
               className="px-4 py-2 rounded-xl bg-[var(--jarvis-primary)] text-[var(--jarvis-on-primary)] text-xs font-medium disabled:opacity-50 cursor-pointer"
@@ -313,6 +318,7 @@ const CreateNoteDialog: React.FC<{
           </label>
           <input
             type="text"
+            data-jarvis-target="notes-title-input"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="w-full rounded-xl bg-[var(--jarvis-bg)] border border-[var(--jarvis-outline-variant)] focus:border-[var(--jarvis-primary)] focus:outline-none px-3 py-2 text-sm text-[var(--jarvis-on-surface)]"
@@ -324,6 +330,7 @@ const CreateNoteDialog: React.FC<{
             Not metni
           </label>
           <textarea
+            data-jarvis-target="notes-content-input"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             rows={5}
@@ -334,6 +341,7 @@ const CreateNoteDialog: React.FC<{
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
+            data-jarvis-target="notes-cancel-button"
             onClick={onDismiss}
             className="px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--jarvis-on-surface-muted)] hover:bg-[var(--jarvis-surface-variant)] cursor-pointer"
           >
@@ -341,6 +349,7 @@ const CreateNoteDialog: React.FC<{
           </button>
           <button
             type="button"
+            data-jarvis-target="notes-save-button"
             disabled={!title.trim() && !content.trim()}
             onClick={() => onSave(title, content)}
             className="px-4 py-2 rounded-xl bg-[var(--jarvis-primary)] text-[var(--jarvis-on-primary)] text-xs font-medium disabled:opacity-50 cursor-pointer"

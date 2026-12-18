@@ -7,20 +7,23 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
+import type {
+  AgentStep,
+  JarvisAction,
+  JarvisDestination,
+  JarvisMessage,
+  JarvisMood,
+  JarvisPreferences,
+  NewsBroadcastResponse,
+  NoteItem,
+  ProactiveAlertItem,
+  ReminderItem,
+  TapCoordinateItem,
+  VoiceInputState,
+} from './types/jarvis';
 import {
   GENERAL_PROFILE_NAME,
   GENERAL_PROFILE_PACKAGE,
-  type JarvisAction,
-  type JarvisDestination,
-  type JarvisMessage,
-  type JarvisMood,
-  type JarvisPreferences,
-  type NewsBroadcastResponse,
-  type NoteItem,
-  type ProactiveAlertItem,
-  type ReminderItem,
-  type TapCoordinateItem,
-  type VoiceInputState,
 } from './types/jarvis';
 import {
   DEFAULT_INSTALLED_APPS,
@@ -45,6 +48,11 @@ import {
 } from './services/jarvisApi';
 import { executeJarvisAction, launchSafeExternalLink } from './services/actionExecutor';
 import {
+  INITIAL_VISIBLE_AGENT_STATUS,
+  runVisibleUiWorkflow,
+  type VisibleAgentStatus,
+} from './services/visibleAgentRunner';
+import {
   speakTurkishText,
   stopSpeaking,
   VoiceRecognitionController,
@@ -64,6 +72,7 @@ import {
   CrosshairRecorderModal,
   FloatingMiniHud,
 } from './components/OverlayAndCrosshairModals';
+import { VisibleAgentOverlay } from './components/VisibleAgentOverlay';
 
 export function App() {
   const [destination, setDestination] = useState<JarvisDestination>('ASSISTANT');
@@ -113,9 +122,18 @@ export function App() {
       : 'unsupported'
   );
 
+  const [visibleAgentStatus, setVisibleAgentStatus] = useState<VisibleAgentStatus>(
+    INITIAL_VISIBLE_AGENT_STATUS
+  );
+
   const voiceControllerRef = useRef<VoiceRecognitionController | null>(null);
   const wakeWordControllerRef = useRef<WakeWordController | null>(null);
   const firedReminderIdsRef = useRef<Set<number>>(new Set());
+  const visibleAgentAbortRef = useRef<AbortController | null>(null);
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
+  const visibleAgentModeRef = useRef(preferences.visibleAgentMode);
+  visibleAgentModeRef.current = preferences.visibleAgentMode;
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -301,6 +319,84 @@ export function App() {
         };
       },
       onElaborateActiveNews: () => elaborateCurrentNewsItem(),
+      getVisibleAgentMode: () => visibleAgentModeRef.current,
+      onRunVisibleWorkflow: async (steps: AgentStep[]) => {
+        visibleAgentAbortRef.current?.abort();
+        const controller = new AbortController();
+        visibleAgentAbortRef.current = controller;
+        setShowOverlayWindow(false);
+        try {
+          return await runVisibleUiWorkflow({
+            steps,
+            signal: controller.signal,
+            onStatusChange: setVisibleAgentStatus,
+            onNavigateFallback: (dest) => setDestination(dest),
+            onOpenExternal: (url) => launchSafeExternalLink(url),
+          });
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            return { completedSteps: 0, aborted: true };
+          }
+          return {
+            completedSteps: 0,
+            failedStepLabel: err instanceof Error ? err.message : 'Bilinmeyen hata',
+          };
+        } finally {
+          if (visibleAgentAbortRef.current === controller) {
+            visibleAgentAbortRef.current = null;
+          }
+        }
+      },
+      onUpdateUserContext: (ctx: string) => {
+        setPreferences((prev) => ({ ...prev, userContext: ctx.trim() }));
+      },
+      onToggleSettingByTargetId: (targetId: string) => {
+        const cur = preferencesRef.current;
+        switch (targetId) {
+          case 'setting-visible-agent-mode': {
+            const next = !cur.visibleAgentMode;
+            setPreferences((prev) => ({ ...prev, visibleAgentMode: next }));
+            return `Görünür kullanım modu ${next ? 'açıldı' : 'kapatıldı'}`;
+          }
+          case 'setting-dark-theme': {
+            const next = !cur.darkTheme;
+            setPreferences((prev) => ({ ...prev, darkTheme: next }));
+            return `Koyu tema ${next ? 'açıldı' : 'kapatıldı'}`;
+          }
+          case 'setting-floating-bubble': {
+            const next = !cur.floatingBubbleEnabled;
+            setPreferences((prev) => ({ ...prev, floatingBubbleEnabled: next }));
+            return `Kayan baloncuk ${next ? 'açıldı' : 'kapatıldı'}`;
+          }
+          case 'setting-wake-word': {
+            const next = !cur.wakeWordEnabled;
+            setPreferences((prev) => ({ ...prev, wakeWordEnabled: next }));
+            return `Sesli uyandırma ${next ? 'açıldı' : 'kapatıldı'}`;
+          }
+          case 'setting-speak-replies': {
+            const next = !cur.speakReplies;
+            setPreferences((prev) => ({ ...prev, speakReplies: next }));
+            return `Sesli okuma ${next ? 'açıldı' : 'kapatıldı'}`;
+          }
+          case 'setting-news-air-gesture': {
+            const next = !cur.newsAirGestureEnabled;
+            setPreferences((prev) => ({ ...prev, newsAirGestureEnabled: next }));
+            return `El hareketi ${next ? 'açıldı' : 'kapatıldı'}`;
+          }
+          case 'setting-proactive-alerts': {
+            const next = !cur.proactiveAlertsEnabled;
+            setPreferences((prev) => ({ ...prev, proactiveAlertsEnabled: next }));
+            return `Proaktif WhatsApp ${next ? 'açıldı' : 'kapatıldı'}`;
+          }
+          case 'setting-auto-execute': {
+            const next = !cur.autoExecuteActions;
+            setPreferences((prev) => ({ ...prev, autoExecuteActions: next }));
+            return `Otomatik çalıştırma ${next ? 'açıldı' : 'kapatıldı'}`;
+          }
+          default:
+            return null;
+        }
+      },
     }),
     [
       activeNewsIndex,
@@ -433,6 +529,7 @@ export function App() {
           installedApps: DEFAULT_INSTALLED_APPS,
           savedCoordinateLabels: Array.from(new Set(activeCoordinates.map((c) => c.label))),
           activeProfileLabel: activeProfileName,
+          visibleAgentMode: preferences.visibleAgentMode,
         });
 
         const action = reply.action;
@@ -470,7 +567,8 @@ export function App() {
             (action.intent === 'battery_status' ||
               action.intent === 'torch_control' ||
               action.intent === 'volume_control' ||
-              action.intent === 'capture_screen_note') &&
+              action.intent === 'capture_screen_note' ||
+              action.intent === 'run_ui_workflow') &&
             execResult.detail
           ) {
             spokenText = execResult.detail;
@@ -510,6 +608,7 @@ export function App() {
       preferences.autoExecuteActions,
       preferences.speakReplies,
       preferences.userContext,
+      preferences.visibleAgentMode,
       speakIfEnabled,
     ]
   );
@@ -762,6 +861,7 @@ export function App() {
             <button
               key={item.id}
               type="button"
+              data-jarvis-target={`nav-${item.id.toLowerCase()}`}
               onClick={() => setDestination(item.id)}
               className="w-16 py-2 rounded-2xl flex flex-col items-center gap-1 transition-colors cursor-pointer group"
             >
@@ -1034,6 +1134,14 @@ export function App() {
                   : 'Haber modunda el hareketi kapatıldı.'
               );
             }}
+            onToggleVisibleAgentMode={(enabled) => {
+              setPreferences((prev) => ({ ...prev, visibleAgentMode: enabled }));
+              showToast(
+                enabled
+                  ? 'Görünür ekran kullanımı açıldı: JARVIS işlemleri ekranda uygulayacak.'
+                  : 'Arka plan modu aktif: İşlemler sessizce uygulanacak.'
+              );
+            }}
             onToggleProactiveAlerts={(enabled) => {
               setPreferences((prev) => ({ ...prev, proactiveAlertsEnabled: enabled }));
               showToast(
@@ -1104,6 +1212,7 @@ export function App() {
             <button
               key={item.id}
               type="button"
+              data-jarvis-target={`nav-${item.id.toLowerCase()}`}
               onClick={() => setDestination(item.id)}
               className="flex flex-col items-center gap-0.5 px-2 py-1 cursor-pointer min-w-[56px]"
             >
@@ -1204,6 +1313,12 @@ export function App() {
           onClose={() => setShowCrosshairModal(false)}
         />
       )}
+
+      {/* Visible On-Screen Autonomous Cursor & Step HUD */}
+      <VisibleAgentOverlay
+        status={visibleAgentStatus}
+        onStop={() => visibleAgentAbortRef.current?.abort()}
+      />
     </div>
   );
 }

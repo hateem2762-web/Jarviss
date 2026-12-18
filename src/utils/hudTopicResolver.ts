@@ -21,6 +21,7 @@ export function resolveHudHeader(params: {
   if (isListening) return 'SES KANALI // DİNLENİYOR';
   if (isProcessing) return 'NÖRAL ÇEKİRDEK // ANALİZ';
   if (hasProactiveAlert) return 'İLETİŞİM PROTOKOLÜ // TASLAK';
+  if (latestActionIntent === 'run_ui_workflow') return 'OTONOM KONTROL // EKRANDA İŞLEM';
   if (latestActionIntent === 'open_news_broadcast') return 'HABER KANALI // CANLI BRİFİNG';
   if (latestActionIntent === 'elaborate_news') return 'DERİN ANALİZ // BÜLTEN';
   if (latestActionIntent === 'capture_screen_note') return 'GÖRSEL TARAMA // ARŞİV KAYDI';
@@ -56,6 +57,7 @@ export function moodForAction(intent: ActionIntent, fallbackMood: JarvisMood): J
     case 'torch_control':
     case 'search_youtube':
     case 'open_news_broadcast':
+    case 'run_ui_workflow':
       return 'energetic';
     case 'set_reminder':
     case 'open_system_settings':

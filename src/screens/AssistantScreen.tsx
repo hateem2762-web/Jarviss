@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   AlarmClock,
   BatteryCharging,
+  Bot,
   Flashlight,
   Newspaper,
   NotebookPen,
@@ -214,39 +215,57 @@ export const AssistantScreen: React.FC<AssistantScreenProps> = ({
       />
 
       {/* Quick Overlay / Wake Word Toolbar */}
-      <div className="w-full max-w-[720px] px-4 py-1.5 flex items-center justify-end gap-2 shrink-0">
-        {anyOverlayActive && (
-          <button
-            type="button"
-            onClick={onDisableAllOverlays}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--jarvis-outline-variant)] text-xs font-mono-hud text-[var(--jarvis-on-surface)] hover:bg-[var(--jarvis-surface-variant)] cursor-pointer whitespace-nowrap"
-          >
-            <Power className="w-3.5 h-3.5" />
-            <span>Kapat</span>
-          </button>
-        )}
-
+      <div className="w-full max-w-[720px] px-4 py-1.5 flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
-          onClick={() => onToggleWakeWord(!preferences.wakeWordEnabled)}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-mono-hud cursor-pointer whitespace-nowrap transition-colors ${
-            preferences.wakeWordEnabled
-              ? 'border-[var(--jarvis-primary)] text-[var(--jarvis-primary)] bg-[var(--jarvis-primary-container)]/30'
+          onClick={onContextClick}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-mono-hud cursor-pointer whitespace-nowrap transition-colors ${
+            preferences.visibleAgentMode
+              ? 'border-[#38BDF8]/60 text-[#38BDF8] bg-[#38BDF8]/10'
               : 'border-[var(--jarvis-outline-variant)] text-[var(--jarvis-on-surface-muted)] hover:text-[var(--jarvis-on-surface)]'
           }`}
+          title="Ayarlardan Görünür Kullanım Modunu değiştir"
         >
-          <Radio className="w-3.5 h-3.5" />
-          <span>{preferences.wakeWordEnabled ? '"Jarvis": Açık' : '"Jarvis" Dinle'}</span>
+          <Bot className="w-3.5 h-3.5" />
+          <span>{preferences.visibleAgentMode ? 'Görünür Mod: Açık' : 'Arka Plan Modu'}</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onLaunchOverlay}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--jarvis-surface-variant)] border border-[var(--jarvis-outline)] text-xs font-mono-hud text-[var(--jarvis-on-surface)] hover:opacity-90 cursor-pointer whitespace-nowrap"
-        >
-          <PictureInPicture2 className="w-3.5 h-3.5 text-[#38BDF8]" />
-          <span>Kayan Pencere</span>
-        </button>
+        <div className="flex items-center justify-end gap-2">
+          {anyOverlayActive && (
+            <button
+              type="button"
+              onClick={onDisableAllOverlays}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--jarvis-outline-variant)] text-xs font-mono-hud text-[var(--jarvis-on-surface)] hover:bg-[var(--jarvis-surface-variant)] cursor-pointer whitespace-nowrap"
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span>Kapat</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-jarvis-target="assistant-wakeword-button"
+            onClick={() => onToggleWakeWord(!preferences.wakeWordEnabled)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-mono-hud cursor-pointer whitespace-nowrap transition-colors ${
+              preferences.wakeWordEnabled
+                ? 'border-[var(--jarvis-primary)] text-[var(--jarvis-primary)] bg-[var(--jarvis-primary-container)]/30'
+                : 'border-[var(--jarvis-outline-variant)] text-[var(--jarvis-on-surface-muted)] hover:text-[var(--jarvis-on-surface)]'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>{preferences.wakeWordEnabled ? '"Jarvis": Açık' : '"Jarvis" Dinle'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-jarvis-target="assistant-overlay-button"
+            onClick={onLaunchOverlay}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--jarvis-surface-variant)] border border-[var(--jarvis-outline)] text-xs font-mono-hud text-[var(--jarvis-on-surface)] hover:opacity-90 cursor-pointer whitespace-nowrap"
+          >
+            <PictureInPicture2 className="w-3.5 h-3.5 text-[#38BDF8]" />
+            <span>Kayan Pencere</span>
+          </button>
+        </div>
       </div>
 
       {/* Dynamic HUD Core */}
