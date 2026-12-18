@@ -79,6 +79,34 @@ data class NoteEntity(
     val updatedAtMillis: Long = System.currentTimeMillis(),
 )
 
+@Entity(tableName = "scheduled_message_rules")
+data class ScheduledMessageRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val targetAppName: String,
+    val targetAppPackage: String,
+    val recipientsCsv: String,
+    val messageText: String,
+    val triggerHour: Int,
+    val triggerMinute: Int,
+    val repeatDaily: Boolean,
+    val isEnabled: Boolean = true,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val nextTriggerAtMillis: Long = 0,
+    val lastRunAtMillis: Long = 0,
+    val lastStatus: String = "",
+)
+
+@Entity(tableName = "scheduled_message_logs")
+data class ScheduledMessageLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ruleId: Long,
+    val targetAppName: String,
+    val recipientsSummary: String,
+    val status: String,
+    val detail: String,
+    val executedAtMillis: Long,
+)
+
 @Dao
 interface JarvisDao {
     @Query("SELECT * FROM chat_messages ORDER BY timestampMillis ASC, id ASC")
@@ -165,6 +193,35 @@ interface JarvisDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteNote(id: Long)
+
+    @Query("SELECT * FROM scheduled_message_rules WHERE id = :id LIMIT 1")
+    suspend fun getScheduledRuleById(id: Long): ScheduledMessageRuleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertScheduledRule(entity: ScheduledMessageRuleEntity): Long
+
+    @Query("SELECT * FROM scheduled_message_rules WHERE isEnabled = 1 ORDER BY nextTriggerAtMillis ASC")
+    suspend fun getEnabledScheduledRules(): List<ScheduledMessageRuleEntity>
+
+    @Query(
+        "UPDATE scheduled_message_rules SET lastRunAtMillis = :lastRunAtMillis, lastStatus = :lastStatus, isEnabled = :isEnabled, nextTriggerAtMillis = :nextTriggerAtMillis WHERE id = :id"
+    )
+    suspend fun updateScheduledRuleStatus(
+        id: Long,
+        lastRunAtMillis: Long,
+        lastStatus: String,
+        isEnabled: Boolean,
+        nextTriggerAtMillis: Long,
+    )
+
+    @Query("DELETE FROM scheduled_message_rules WHERE id = :id")
+    suspend fun deleteScheduledRule(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertScheduledLog(entity: ScheduledMessageLogEntity): Long
+
+    @Query("SELECT * FROM scheduled_message_logs WHERE ruleId = :ruleId ORDER BY executedAtMillis DESC")
+    suspend fun getScheduledLogs(ruleId: Long): List<ScheduledMessageLogEntity>
 }
 
 @Database(
@@ -174,8 +231,10 @@ interface JarvisDao {
         TapCoordinateEntity::class,
         ProactiveAlertEntity::class,
         NoteEntity::class,
+        ScheduledMessageRuleEntity::class,
+        ScheduledMessageLogEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class JarvisDatabase : RoomDatabase() {

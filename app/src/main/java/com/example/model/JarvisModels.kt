@@ -120,6 +120,25 @@ data class InstalledAppInfo(
     val packageName: String,
 )
 
+enum class QuickMessageTimingMode {
+    IMMEDIATE,
+    DELAY_MINUTES,
+    CLOCK_TIME,
+}
+
+data class QuickMessageDraft(
+    val id: Long = System.currentTimeMillis(),
+    val appName: String,
+    val appPackage: String,
+    val recipientsText: String,
+    val messageText: String = "",
+    val timingMode: QuickMessageTimingMode = QuickMessageTimingMode.IMMEDIATE,
+    val delayMinutes: Int = 5,
+    val hour: Int,
+    val minute: Int,
+    val repeatDaily: Boolean = false,
+)
+
 data class ReminderItem(
     val id: Long,
     val message: String,

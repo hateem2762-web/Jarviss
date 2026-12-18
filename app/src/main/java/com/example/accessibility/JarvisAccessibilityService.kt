@@ -42,6 +42,13 @@ data class DirectMessageReport(
     val summary: String,
 )
 
+data class ScheduledMessageReport(
+    val success: Boolean,
+    val sentCount: Int,
+    val totalCount: Int,
+    val summary: String,
+)
+
 enum class SwipeDirection {
     NEXT_UP,
     PREV_DOWN,
@@ -451,6 +458,64 @@ class JarvisAccessibilityService : AccessibilityService() {
             if (found != null) return found
         }
         return null
+    }
+
+    suspend fun executeScheduledMessageAutomation(
+        targetPackage: String,
+        targetAppName: String,
+        recipients: List<String>,
+        messageText: String,
+    ): ScheduledMessageReport = withContext(Dispatchers.Main) {
+        val cleanRecipients = recipients.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val cleanMessage = messageText.trim()
+        if (cleanRecipients.isEmpty()) {
+            return@withContext ScheduledMessageReport(
+                success = false,
+                sentCount = 0,
+                totalCount = 0,
+                summary = "Zamanlı mesaj için en az bir alıcı gerekli.",
+            )
+        }
+        if (cleanMessage.isBlank()) {
+            return@withContext ScheduledMessageReport(
+                success = false,
+                sentCount = 0,
+                totalCount = cleanRecipients.size,
+                summary = "Zamanlı mesaj metni boş olamaz.",
+            )
+        }
+
+        var sentCount = 0
+        val failures = mutableListOf<String>()
+        for (recipient in cleanRecipients) {
+            val report = sendDirectMessageAutomation(
+                targetPackage = targetPackage,
+                targetAppName = targetAppName,
+                recipient = recipient,
+                messageText = cleanMessage,
+            )
+            if (report.success) {
+                sentCount++
+            } else {
+                failures.add("$recipient: ${report.summary}")
+            }
+            delay(350L)
+        }
+
+        val totalCount = cleanRecipients.size
+        val summary = if (sentCount == totalCount) {
+            "$targetAppName üzerinden $sentCount alıcıya zamanlı mesaj gönderildi."
+        } else if (sentCount > 0) {
+            "$targetAppName üzerinden $sentCount/$totalCount alıcıya gönderildi."
+        } else {
+            "$targetAppName üzerinden mesaj gönderilemedi. ${failures.joinToString("; ")}"
+        }
+        ScheduledMessageReport(
+            success = sentCount == totalCount,
+            sentCount = sentCount,
+            totalCount = totalCount,
+            summary = summary,
+        )
     }
 
     suspend fun sendDirectMessageAutomation(

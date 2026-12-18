@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, fix/scheduled-message-build]
   workflow_dispatch:
 
 jobs:
@@ -29,6 +29,12 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+
+      - name: Create build environment file
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          printf 'GEMINI_API_KEY=%s\n' "${GEMINI_API_KEY:-placeholder}" > .env
 
       - name: Disable custom debug signing (keystore missing)
         run: |
