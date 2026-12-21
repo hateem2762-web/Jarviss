@@ -92,7 +92,8 @@ class JarvisLocalStore(context: Context) {
                     id = obj.getLong("id"),
                     message = obj.optString("message", "Hatırlatıcı"),
                     triggerAtMillis = obj.optLong("triggerAtMillis", System.currentTimeMillis()),
-                    isDone = obj.optBoolean("isDone", false)
+                    isDone = obj.optBoolean("isDone", false),
+                    durationLabel = obj.optString("durationLabel", "")
                 )
             }
         }.getOrDefault(emptyList())
@@ -107,6 +108,7 @@ class JarvisLocalStore(context: Context) {
                     .put("message", item.message)
                     .put("triggerAtMillis", item.triggerAtMillis)
                     .put("isDone", item.isDone)
+                    .put("durationLabel", item.durationLabel)
             )
         }
         prefs.edit().putString(KEY_REMINDERS, arr.toString()).apply()

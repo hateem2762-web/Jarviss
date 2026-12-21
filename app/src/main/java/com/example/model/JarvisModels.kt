@@ -158,7 +158,25 @@ data class ReminderItem(
     val id: Long,
     val message: String,
     val triggerAtMillis: Long,
-    val isDone: Boolean = false
+    val isDone: Boolean = false,
+    val durationLabel: String = "",
+    val isCompleted: Boolean = isDone,
+)
+
+data class TapCoordinateItem(
+    val id: Long,
+    val profilePackageName: String,
+    val profileName: String,
+    val label: String,
+    val xPercent: Float,
+    val yPercent: Float,
+    val xPx: Int,
+    val yPx: Int,
+)
+
+data class InstalledAppInfo(
+    val label: String,
+    val packageName: String,
 )
 
 data class JarvisPreferences(
