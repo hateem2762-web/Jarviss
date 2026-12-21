@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.ExecutionMode
 import com.example.model.JarvisPreferences
 import com.example.ui.theme.JarvisBg
+import com.example.ui.theme.JarvisError
 import com.example.ui.theme.JarvisPrimary
 import com.example.ui.theme.JarvisSecondary
 import com.example.ui.theme.JarvisSurface
@@ -60,6 +62,7 @@ fun SettingsScreen(
     onOpenAccessibilitySettings: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onRequestMicPermission: () -> Unit,
+    onExitApp: () -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -227,6 +230,23 @@ fun SettingsScreen(
                 }
             }
         }
+
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onExitApp,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = JarvisError.copy(alpha = 0.2f),
+                contentColor = JarvisError
+            ),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, JarvisError.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .testTag("settings_exit_app_button")
+        ) {
+            Text("JARVIS'i Tamamen Kapat")
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
 

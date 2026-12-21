@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        configureAppCheck(this, intent)
         consumeLaunchIntent(intent)
     }
 
@@ -127,6 +128,7 @@ private fun JarvisRootApp(
         )
     }
     var pendingMicPurpose by remember { mutableStateOf(PendingMicPurpose.NONE) }
+    var isExitingApp by remember { mutableStateOf(false) }
 
     // Keep global wake word synced when preferences and mic permission are ready
     LaunchedEffect(uiState.preferences.wakeWordEnabled, hasMic) {
@@ -159,11 +161,12 @@ private fun JarvisRootApp(
         onConsumeLaunchAction()
     }
 
-    // Show floating bubble when leaving app / pressing Home or Back, hide when returning inside app
-    DisposableEffect(lifecycleOwner, uiState.preferences.floatingBubbleEnabled, uiState.preferences.wakeWordEnabled) {
+    // Show floating bubble when switching away via Home, skip when closing/finishing app
+    DisposableEffect(lifecycleOwner, uiState.preferences.floatingBubbleEnabled, uiState.preferences.wakeWordEnabled, isExitingApp) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
+                    isExitingApp = false
                     hasAccessibility = JarvisAccessibilityService.isAccessibilityEnabled(context)
                     hasOverlay = Settings.canDrawOverlays(context)
                     hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -171,6 +174,10 @@ private fun JarvisRootApp(
                     JarvisOverlayService.hideBubble(context)
                 }
                 Lifecycle.Event.ON_STOP -> {
+                    val activityFinishing = (context as? Activity)?.isFinishing == true
+                    if (isExitingApp || activityFinishing) {
+                        return@LifecycleEventObserver
+                    }
                     val canOverlay = Settings.canDrawOverlays(context)
                     if (uiState.preferences.floatingBubbleEnabled && canOverlay) {
                         JarvisOverlayService.showBubble(context)
@@ -330,6 +337,12 @@ private fun JarvisRootApp(
             onRequestMicPermission = {
                 pendingMicPurpose = PendingMicPurpose.NONE
                 micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            },
+            onExitApp = {
+                isExitingApp = true
+                viewModel.stopActiveAgent()
+                JarvisOverlayService.stopAll(context)
+                (context as? Activity)?.finishAndRemoveTask()
             },
             onBack = { destination = JarvisDestination.HOME }
         )

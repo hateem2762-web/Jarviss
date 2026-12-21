@@ -29,7 +29,7 @@ data class AppCheckStatusInfo(
 private var appCheckConfigured = false
 
 @Volatile
-private var appCheckConfiguredWithIntentToken = false
+private var lastConfiguredIntentToken: String? = null
 
 @Volatile
 private var activeModeLabelCache = "Başlatılıyor"
@@ -60,59 +60,50 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             return
         }
 
-        val debugToken = if (BuildConfig.DEBUG) intent?.getStringExtra(DEBUG_TOKEN_EXTRA) else null
-        if (appCheckConfigured && (debugToken.isNullOrEmpty() || appCheckConfiguredWithIntentToken)) {
+        val debugToken = if (BuildConfig.DEBUG) {
+            intent?.getStringExtra(DEBUG_TOKEN_EXTRA)?.trim()
+        } else {
+            null
+        }
+
+        // Skip redundant re-init unless a new non-empty intent debug token arrived.
+        if (appCheckConfigured && (debugToken.isNullOrEmpty() || debugToken == lastConfiguredIntentToken)) {
             return
         }
 
-        val persistenceKey = FirebaseApp.getInstance().persistenceKey
-        val prefs = appContext.getSharedPreferences(
-            "$DEBUG_STORE_PREFIX$persistenceKey",
-            Context.MODE_PRIVATE
-        )
-
         if (BuildConfig.DEBUG) {
-            val savedToken = prefs.getString(DEBUG_SECRET_KEY, null)
+            val persistenceKey = FirebaseApp.getInstance().persistenceKey
+            val prefs = appContext.getSharedPreferences(
+                "$DEBUG_STORE_PREFIX$persistenceKey",
+                Context.MODE_PRIVATE
+            )
 
             if (!debugToken.isNullOrEmpty()) {
-                // Synchronous commit() ensures the secret is written before DebugAppCheckProviderFactory reads it.
+                // CRITICAL: synchronous commit() ensures the secret is persisted before
+                // DebugAppCheckProviderFactory reads it from SharedPreferences.
                 prefs.edit()
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
-                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
-                appCheckConfigured = true
-                appCheckConfiguredWithIntentToken = true
+                lastConfiguredIntentToken = debugToken
                 activeModeLabelCache = "Debug Token (AI Studio / Intent)"
-                Log.d(TAG, "DebugAppCheckProviderFactory installed with intent token.")
-                return
+                Log.d(TAG, "App Check debug secret configured from intent.")
+            } else {
+                val savedToken = prefs.getString(DEBUG_SECRET_KEY, null)
+                if (!savedToken.isNullOrEmpty()) {
+                    activeModeLabelCache = "Debug Token (Kayıtlı)"
+                    Log.d(TAG, "No debug token in Intent; using persisted debug secret.")
+                } else {
+                    activeModeLabelCache = "Debug Token (Otomatik)"
+                    Log.w(TAG, "No debug token found in Intent extra or SharedPreferences.")
+                }
             }
 
-            if (!savedToken.isNullOrEmpty()) {
-                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
-                appCheckConfigured = true
-                activeModeLabelCache = "Debug Token (Kayıtlı)"
-                Log.d(TAG, "DebugAppCheckProviderFactory installed with persisted token.")
-                return
-            }
-
-            // Standalone debug APK on a physical device outside AI Studio:
-            // Try reCAPTCHA Enterprise first if site key is bundled, otherwise fall back to DebugAppCheckProviderFactory.
-            if (installRecaptchaIfAvailable(appContext)) {
-                appCheckConfigured = true
-                activeModeLabelCache = "reCAPTCHA Enterprise (Debug APK)"
-                return
-            }
-
+            // Always use DebugAppCheckProviderFactory in debug builds (never reCAPTCHA Enterprise).
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                 DebugAppCheckProviderFactory.getInstance()
             )
             appCheckConfigured = true
-            activeModeLabelCache = "Debug Token (Otomatik)"
-            Log.w(TAG, "DebugAppCheckProviderFactory installed without registered debug token.")
+            Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
             if (installRecaptchaIfAvailable(appContext)) {
                 appCheckConfigured = true
@@ -169,6 +160,7 @@ fun saveCustomDebugToken(context: Context, token: String): AppCheckStatusInfo {
             DebugAppCheckProviderFactory.getInstance()
         )
         appCheckConfigured = true
+        lastConfiguredIntentToken = cleanToken
         activeModeLabelCache = "Debug Token (Kayıtlı)"
     }.onFailure {
         Log.e(TAG, "Failed to apply custom debug token", it)
@@ -198,7 +190,7 @@ fun clearCustomDebugToken(context: Context): AppCheckStatusInfo {
     )
     prefs.edit().remove(DEBUG_SECRET_KEY).commit()
     appCheckConfigured = false
-    appCheckConfiguredWithIntentToken = false
+    lastConfiguredIntentToken = null
     configureAppCheck(appContext, null)
     return getAppCheckStatus(appContext)
 }

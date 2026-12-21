@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -34,6 +35,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.model.CursorActionState
 import com.example.model.CursorOverlaySnapshot
+import com.example.screen.JarvisScreenCaptureService
 import com.example.system.WakeWordManager
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -110,6 +112,8 @@ class JarvisOverlayService : Service() {
                 _wakeWordActive.value = false
                 wakeWordManager?.stop()
                 clearAllViews()
+                runCatching { JarvisScreenCaptureService.stop(this) }
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -119,6 +123,7 @@ class JarvisOverlayService : Service() {
             }
             ACTION_CLOSE_FLOATING_NOTE -> {
                 _floatingNoteText.value = null
+                stopSelfIfIdle()
             }
             ACTION_SHOW_BUBBLE -> {
                 _bubbleVisible.value = true
@@ -126,10 +131,14 @@ class JarvisOverlayService : Service() {
             ACTION_HIDE_BUBBLE -> {
                 isBubbleMenuExpanded = false
                 _bubbleVisible.value = false
+                stopSelfIfIdle()
             }
             ACTION_SET_WAKE_WORD -> {
                 val enabled = intent.getBooleanExtra(EXTRA_WAKE_ENABLED, false)
                 _wakeWordActive.value = enabled
+                if (!enabled) {
+                    stopSelfIfIdle()
+                }
             }
             ACTION_PAUSE_WAKE_WORD -> {
                 wakeWordManager?.pauseForActiveVoiceSession()
@@ -140,7 +149,36 @@ class JarvisOverlayService : Service() {
                 }
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // User swiped the app away from Recents: shut everything down cleanly.
+        _bubbleVisible.value = false
+        _wakeWordActive.value = false
+        _cursorSnapshot.value = CursorOverlaySnapshot()
+        _floatingNoteText.value = null
+        wakeWordManager?.stop()
+        clearAllViews()
+        runCatching { JarvisScreenCaptureService.stop(this) }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    private fun stopSelfIfIdle() {
+        val snap = _cursorSnapshot.value
+        val hasWork = _bubbleVisible.value ||
+            _wakeWordActive.value ||
+            _floatingNoteText.value != null ||
+            snap.isVisible ||
+            snap.isRunningAgent
+        if (!hasWork) {
+            wakeWordManager?.stop()
+            clearAllViews()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     private fun hasMicPermission(): Boolean {
@@ -164,11 +202,22 @@ class JarvisOverlayService : Service() {
         } else {
             "Yüzen baloncuk ve ekran katmanı hazır."
         }
+        val stopIntent = Intent(this, JarvisOverlayService::class.java).apply {
+            action = ACTION_HIDE_ALL
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            901,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("JARVIS Hazır")
             .setContentText(subtitle)
             .setOngoing(true)
+            .addAction(0, "Kapat", stopPendingIntent)
             .build()
 
         runCatching {
@@ -305,6 +354,19 @@ class JarvisOverlayService : Service() {
         menu.addView(buildMenuButton("Baloncuğu Kapat", "#94A3B8", "#18202C") {
             isBubbleMenuExpanded = false
             _bubbleVisible.value = false
+            stopSelfIfIdle()
+        })
+        menu.addView(buildMenuButton("Tamamen Kapat", "#FDA4AF", "#33161E") {
+            isBubbleMenuExpanded = false
+            _bubbleVisible.value = false
+            _wakeWordActive.value = false
+            _cursorSnapshot.value = CursorOverlaySnapshot()
+            _floatingNoteText.value = null
+            wakeWordManager?.stop()
+            clearAllViews()
+            runCatching { JarvisScreenCaptureService.stop(this) }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
         })
 
         // Draggable 56dp glowing orb button
@@ -850,6 +912,7 @@ class JarvisOverlayService : Service() {
             _floatingNoteText.value = null
             _bubbleVisible.value = false
             _wakeWordActive.value = false
+            runCatching { JarvisScreenCaptureService.stop(context) }
             runCatching {
                 context.startService(
                     Intent(context, JarvisOverlayService::class.java).apply { action = ACTION_HIDE_ALL }
