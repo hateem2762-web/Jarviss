@@ -824,10 +824,6 @@ class JarvisOverlayService : Service() {
             runCatching { context.startService(intent) }
         }
 
-        fun showOverlay(context: Context) = ensureRunning(context)
-
-        fun startCrosshair(context: Context) = ensureRunning(context)
-
         fun syncMode(context: Context) = ensureRunning(context)
 
         fun updateCursor(snapshot: CursorOverlaySnapshot) {
