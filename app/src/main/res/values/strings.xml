@@ -17,4 +17,6 @@
     <string name="mic_permission_needed">Sesli komut için mikrofon izni gerekli.</string>
     <string name="overlay_permission_needed">Görünür imleç ve kayan pencere için Üstte Göster izni gerekli.</string>
     <string name="accessibility_permission_needed">Gerçek dokunma, çizim ve yazma için Erişilebilirlik izni gerekli.</string>
+    <string name="reminders_empty_title">Hatırlatıcı yok</string>
+    <string name="reminders_empty_subtitle">Yeni bir hatırlatıcı eklediğinde burada görünecek.</string>
 </resources>
