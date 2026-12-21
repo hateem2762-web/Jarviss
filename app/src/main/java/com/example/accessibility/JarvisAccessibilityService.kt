@@ -560,6 +560,7 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile
+        @get:JvmName("getServiceInstance")
         var instance: JarvisAccessibilityService? = null
             private set
 
