@@ -30,6 +30,39 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Configure Firebase
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          else
+            echo "::error::Missing GOOGLE_SERVICES_JSON or GOOGLE_SERVICES_JSON_BASE64 repository secret"
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("app/google-services.json")
+          data = json.loads(path.read_text())
+          package_names = {
+              client["client_info"]["android_client_info"]["package_name"]
+              for client in data.get("client", [])
+              if "client_info" in client
+              and "android_client_info" in client["client_info"]
+          }
+          expected = "com.aistudio.jarvis.k7m2qx"
+          if expected not in package_names:
+              raise SystemExit(
+                  f"google-services.json does not contain applicationId {expected}"
+              )
+          PY
+
       - name: Disable custom debug signing (keystore missing)
         run: |
           sed -i 's/signingConfig = signingConfigs.getByName("debugConfig")/\/\/ signingConfig = signingConfigs.getByName("debugConfig")/' app/build.gradle.kts
