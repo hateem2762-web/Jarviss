@@ -126,9 +126,18 @@ export function App() {
     INITIAL_VISIBLE_AGENT_STATUS
   );
 
+  const [visibleAgentStatus, setVisibleAgentStatus] = useState<VisibleAgentStatus>(
+    INITIAL_VISIBLE_AGENT_STATUS
+  );
+
   const voiceControllerRef = useRef<VoiceRecognitionController | null>(null);
   const wakeWordControllerRef = useRef<WakeWordController | null>(null);
   const firedReminderIdsRef = useRef<Set<number>>(new Set());
+  const visibleAgentAbortRef = useRef<AbortController | null>(null);
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
+  const visibleAgentModeRef = useRef(preferences.visibleAgentMode);
+  visibleAgentModeRef.current = preferences.visibleAgentMode;
   const visibleAgentAbortRef = useRef<AbortController | null>(null);
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
@@ -1132,6 +1141,14 @@ export function App() {
                 enabled
                   ? 'Haber modunda el hareketi (kamera kontrolü) açıldı.'
                   : 'Haber modunda el hareketi kapatıldı.'
+              );
+            }}
+            onToggleVisibleAgentMode={(enabled) => {
+              setPreferences((prev) => ({ ...prev, visibleAgentMode: enabled }));
+              showToast(
+                enabled
+                  ? 'Görünür ekran kullanımı açıldı: JARVIS işlemleri ekranda uygulayacak.'
+                  : 'Arka plan modu aktif: İşlemler sessizce uygulanacak.'
               );
             }}
             onToggleVisibleAgentMode={(enabled) => {
