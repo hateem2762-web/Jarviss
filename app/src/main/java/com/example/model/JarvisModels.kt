@@ -27,12 +27,9 @@ enum class ExecutionMode(val labelTr: String, val shortTr: String, val descripti
 }
 
 enum class JarvisDestination {
-    ASSISTANT,
     HOME,
     LIVE_SCREEN,
     NOTES,
-    COORDINATES,
-    REMINDERS,
     CANVAS,
     SETTINGS
 }

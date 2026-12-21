@@ -143,6 +143,7 @@ class ParticleNebulaView @JvmOverloads constructor(
             JarvisVisualState.ERROR -> 2.3f
             JarvisVisualState.LISTENING -> 1.45f + smoothedRms * 2.1f
             JarvisVisualState.THINKING -> 1.75f
+            JarvisVisualState.ACTING -> 1.7f
             JarvisVisualState.SPEAKING -> when (mood) {
                 JarvisMood.ENERGETIC -> 1.9f + smoothedRms * 1.1f
                 JarvisMood.SERIOUS -> 1.65f + smoothedRms * 0.8f
