@@ -62,15 +62,15 @@
         <service
             android:name=".screen.JarvisScreenCaptureService"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection|microphone" />
+            android:foregroundServiceType="mediaProjection" />
 
         <service
             android:name=".overlay.JarvisOverlayService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Floating assistant cursor trail, mini notes window, and emergency stop HUD" />
+                android:value="Floating bubble controller, cursor trail, mini notes window, and emergency stop HUD" />
         </service>
 
         <service

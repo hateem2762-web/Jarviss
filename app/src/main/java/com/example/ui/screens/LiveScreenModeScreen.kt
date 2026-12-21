@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
@@ -86,7 +85,6 @@ fun LiveScreenModeScreen(
     onToggleContinuousCommentary: () -> Unit,
     onToggleMicMute: () -> Unit,
     onAnalyzeNow: () -> Unit,
-    onOpenCanvas: () -> Unit,
     onStopAgent: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -385,17 +383,6 @@ fun LiveScreenModeScreen(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = "Şimdi Analiz Et",
                             tint = JarvisCyan
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onOpenCanvas,
-                        modifier = Modifier.testTag("live_open_canvas_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Brush,
-                            contentDescription = "Çizim Tuvali",
-                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
 

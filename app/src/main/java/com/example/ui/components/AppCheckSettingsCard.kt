@@ -38,7 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ai.AppCheckStatusInfo
 import com.example.ui.theme.JarvisCyan
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.MonoFontFamily
 
 @Composable
 fun AppCheckSettingsCard(
@@ -107,7 +107,7 @@ fun AppCheckSettingsCard(
                     singleLine = true,
                     label = { Text("App Check Debug Token (UUID)") },
                     textStyle = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
+                        fontFamily = MonoFontFamily,
                     ),
                     shape = RoundedCornerShape(12.dp),
                 )

@@ -14,11 +14,11 @@ import com.example.model.ExecutionMode
 import com.example.model.GesturePathMath
 import com.example.model.JarvisVisualState
 import com.example.model.MainUiState
-import com.example.model.NormalizedPoint
 import com.example.overlay.JarvisOverlayService
 import com.example.screen.JarvisScreenCaptureService
 import com.example.voice.JarvisVoiceController
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "JarvisViewModel"
 private const val MIN_FRAME_DELTA_FOR_COMMENTARY = 6.5f
@@ -50,7 +51,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private var activeAgentJob: Job? = null
     private var commentaryJob: Job? = null
-    private var openCanvasRequestedCallback: (() -> Unit)? = null
 
     val latestFrame: StateFlow<Bitmap?> = JarvisScreenCaptureService.latestFrame
 
@@ -58,12 +58,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         context = application,
         onSaveBackgroundNote = { title, content, mode ->
             addNote(title, content, mode)
-        },
-        onAddCanvasStroke = { stroke ->
-            addCanvasStroke(stroke)
-        },
-        onOpenInAppCanvas = {
-            openCanvasRequestedCallback?.invoke()
         },
         onStatusUpdate = { status ->
             _uiState.update {
@@ -144,10 +138,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun bindCanvasNavigator(onOpenCanvas: () -> Unit) {
-        openCanvasRequestedCallback = onOpenCanvas
-    }
-
     fun setExecutionMode(mode: ExecutionMode) {
         val next = _uiState.value.preferences.copy(executionMode = mode)
         store.savePreferences(next)
@@ -167,10 +157,34 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(preferences = next) }
     }
 
+    fun setFloatingBubbleEnabled(enabled: Boolean) {
+        val next = _uiState.value.preferences.copy(floatingBubbleEnabled = enabled)
+        store.savePreferences(next)
+        _uiState.update { it.copy(preferences = next) }
+        if (!enabled) {
+            JarvisOverlayService.hideBubble(getApplication())
+        }
+    }
+
+    fun setWakeWordEnabled(enabled: Boolean) {
+        val next = _uiState.value.preferences.copy(wakeWordEnabled = enabled)
+        store.savePreferences(next)
+        _uiState.update { it.copy(preferences = next) }
+        JarvisOverlayService.setWakeWordEnabled(getApplication(), enabled)
+    }
+
     fun setCommentaryInterval(seconds: Int) {
         val next = _uiState.value.preferences.copy(commentaryIntervalSec = seconds.coerceIn(4, 15))
         store.savePreferences(next)
         _uiState.update { it.copy(preferences = next) }
+    }
+
+    fun startVoiceListening() {
+        if (_uiState.value.liveScreen.isMicMuted) {
+            _uiState.update { it.copy(liveScreen = it.liveScreen.copy(isMicMuted = false)) }
+        }
+        _uiState.update { it.copy(errorMessage = null, lastSubtitle = "Dinliyorum…") }
+        voiceController.startListening()
     }
 
     fun toggleMicListening() {
@@ -259,6 +273,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 visualState = JarvisVisualState.THINKING,
+                lastSubtitle = if (isContinuousCommentary) it.lastSubtitle else "Düşünüyor…",
                 errorMessage = null,
                 liveScreen = it.liveScreen.copy(isAnalyzing = true, errorMessage = null)
             )
@@ -269,7 +284,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 rounds++
                 val screenshot = latestFrame.value
                 val uiTree = JarvisAccessibilityService.instance?.dumpUiTree().orEmpty()
-                val installedHint = agentController.getInstalledAppsHint()
+                val installedHint = withContext(Dispatchers.IO) {
+                    agentController.getInstalledAppsHint()
+                }
 
                 val response = aiClient.analyzeLiveAndPlan(
                     userCommand = currentCommand,
@@ -383,15 +400,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val updated = _uiState.value.notes.filterNot { it.id == id }
         store.saveNotes(updated)
         _uiState.update { it.copy(notes = updated) }
-    }
-
-    fun addCanvasStroke(points: List<NormalizedPoint>) {
-        if (points.size < 2) return
-        _uiState.update { it.copy(canvasStrokes = it.canvasStrokes + listOf(points)) }
-    }
-
-    fun clearCanvas() {
-        _uiState.update { it.copy(canvasStrokes = emptyList()) }
     }
 
     override fun onCleared() {

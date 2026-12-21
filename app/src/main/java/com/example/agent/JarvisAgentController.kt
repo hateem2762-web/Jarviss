@@ -26,11 +26,11 @@ private const val TAG = "JarvisAgentController"
 class JarvisAgentController(
     private val context: Context,
     private val onSaveBackgroundNote: (title: String, content: String, mode: ExecutionMode) -> Unit,
-    private val onAddCanvasStroke: (List<NormalizedPoint>) -> Unit,
-    private val onOpenInAppCanvas: () -> Unit,
     private val onStatusUpdate: (String) -> Unit
 ) {
     private val appContext = context.applicationContext
+    @Volatile private var cachedAppsHint: String = ""
+    @Volatile private var cachedAppsHintAtMs: Long = 0L
 
     suspend fun executeSteps(
         steps: List<AgentStep>,
@@ -81,16 +81,7 @@ class JarvisAgentController(
                             )
                             delay(step.delayMs.coerceAtLeast(900L))
                         } else {
-                            if (step.target.contains("çizim", ignoreCase = true) ||
-                                step.target.contains("canvas", ignoreCase = true) ||
-                                step.target.contains("tuval", ignoreCase = true)
-                            ) {
-                                onOpenInAppCanvas()
-                                executedLabels.add("Uygulama içi tuval açıldı")
-                                delay(450L)
-                            } else {
-                                executedLabels.add("Uygulama bulunamadı: ${step.target}")
-                            }
+                            executedLabels.add("Uygulama bulunamadı: ${step.target}")
                         }
                     }
 
@@ -205,9 +196,10 @@ class JarvisAgentController(
                             }
                             if (acc != null) {
                                 acc.drawStrokeNormalized(normPoints, durationMs = 950L)
+                                executedLabels.add("Çizildi: $label")
+                            } else {
+                                executedLabels.add("Çizim için Erişilebilirlik izni gerekli")
                             }
-                            onAddCanvasStroke(normPoints)
-                            executedLabels.add("Çizildi: $label")
                         }
                         delay(step.delayMs.coerceAtLeast(400L))
                     }
@@ -326,14 +318,21 @@ class JarvisAgentController(
     }
 
     fun getInstalledAppsHint(): String {
+        val now = System.currentTimeMillis()
+        if (cachedAppsHint.isNotBlank() && now - cachedAppsHintAtMs < 60_000L) {
+            return cachedAppsHint
+        }
         val pm = appContext.packageManager
         val mainIntent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
         val resolved = runCatching { pm.queryIntentActivities(mainIntent, PackageManager.MATCH_ALL) }
             .getOrDefault(emptyList())
-        return resolved.take(28).joinToString(", ") { ri ->
+        val hint = resolved.take(36).joinToString(", ") { ri ->
             val label = ri.loadLabel(pm).toString()
             "$label (${ri.activityInfo.packageName})"
         }
+        cachedAppsHint = hint
+        cachedAppsHintAtMs = now
+        return hint
     }
 
     private fun launchAppByNameOrPackage(rawTarget: String, mode: ExecutionMode): Boolean {

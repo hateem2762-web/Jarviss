@@ -54,6 +54,8 @@ fun SettingsScreen(
     onSelectExecutionMode: (ExecutionMode) -> Unit,
     onToggleSpeakReplies: (Boolean) -> Unit,
     onToggleAutoExecute: (Boolean) -> Unit,
+    onToggleFloatingBubble: (Boolean) -> Unit,
+    onToggleWakeWord: (Boolean) -> Unit,
     onSelectCommentaryInterval: (Int) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
@@ -128,6 +130,58 @@ fun SettingsScreen(
             onClick = onRequestMicPermission,
             tag = "perm_mic_button"
         )
+
+        Spacer(Modifier.height(4.dp))
+        Text("Yüzen Baloncuk ve Uyandırma", style = MaterialTheme.typography.titleMedium, color = JarvisPrimary)
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = JarvisSurface)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Yüzen Baloncuk")
+                        Text(
+                            "Uygulamadan geri çıkınca hızlı kontrol baloncuğunu göster.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.floatingBubbleEnabled,
+                        onCheckedChange = onToggleFloatingBubble,
+                        modifier = Modifier.testTag("settings_floating_bubble_switch")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("\"Jarvis\" Uyandırma Kelimesi")
+                        Text(
+                            if (hasMic) {
+                                "Telefonu kullanırken \"Jarvis\" dediğinde otomatik açılsın."
+                            } else {
+                                "Açmak için önce mikrofon izni gereklidir."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.wakeWordEnabled && hasMic,
+                        onCheckedChange = onToggleWakeWord,
+                        modifier = Modifier.testTag("settings_wake_word_switch")
+                    )
+                }
+            }
+        }
 
         Spacer(Modifier.height(4.dp))
         Text("Ses ve Sürekli Yorum", style = MaterialTheme.typography.titleMedium, color = JarvisPrimary)
