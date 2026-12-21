@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "chat_messages")
@@ -77,6 +79,34 @@ data class NoteEntity(
     val screenshotPath: String = "",
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "scheduled_message_rules")
+data class ScheduledMessageRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val targetAppName: String,
+    val targetAppPackage: String,
+    val recipientsCsv: String,
+    val messageText: String,
+    val triggerHour: Int,
+    val triggerMinute: Int,
+    val repeatDaily: Boolean,
+    val isEnabled: Boolean = true,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val nextTriggerAtMillis: Long = 0,
+    val lastRunAtMillis: Long = 0,
+    val lastStatus: String = "",
+)
+
+@Entity(tableName = "scheduled_message_logs")
+data class ScheduledMessageLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ruleId: Long,
+    val targetAppName: String,
+    val recipientsSummary: String,
+    val status: String,
+    val detail: String,
+    val executedAtMillis: Long,
 )
 
 @Dao
@@ -165,6 +195,35 @@ interface JarvisDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteNote(id: Long)
+
+    @Query("SELECT * FROM scheduled_message_rules WHERE id = :id LIMIT 1")
+    suspend fun getScheduledRuleById(id: Long): ScheduledMessageRuleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertScheduledRule(entity: ScheduledMessageRuleEntity): Long
+
+    @Query("SELECT * FROM scheduled_message_rules WHERE isEnabled = 1 ORDER BY nextTriggerAtMillis ASC")
+    suspend fun getEnabledScheduledRules(): List<ScheduledMessageRuleEntity>
+
+    @Query(
+        "UPDATE scheduled_message_rules SET lastRunAtMillis = :lastRunAtMillis, lastStatus = :lastStatus, isEnabled = :isEnabled, nextTriggerAtMillis = :nextTriggerAtMillis WHERE id = :id"
+    )
+    suspend fun updateScheduledRuleStatus(
+        id: Long,
+        lastRunAtMillis: Long,
+        lastStatus: String,
+        isEnabled: Boolean,
+        nextTriggerAtMillis: Long,
+    )
+
+    @Query("DELETE FROM scheduled_message_rules WHERE id = :id")
+    suspend fun deleteScheduledRule(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertScheduledLog(entity: ScheduledMessageLogEntity): Long
+
+    @Query("SELECT * FROM scheduled_message_logs WHERE ruleId = :ruleId ORDER BY executedAtMillis DESC")
+    suspend fun getScheduledLogs(ruleId: Long): List<ScheduledMessageLogEntity>
 }
 
 @Database(
@@ -174,14 +233,53 @@ interface JarvisDao {
         TapCoordinateEntity::class,
         ProactiveAlertEntity::class,
         NoteEntity::class,
+        ScheduledMessageRuleEntity::class,
+        ScheduledMessageLogEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class JarvisDatabase : RoomDatabase() {
     abstract fun jarvisDao(): JarvisDao
 
     companion object {
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS scheduled_message_rules (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        targetAppName TEXT NOT NULL,
+                        targetAppPackage TEXT NOT NULL,
+                        recipientsCsv TEXT NOT NULL,
+                        messageText TEXT NOT NULL,
+                        triggerHour INTEGER NOT NULL,
+                        triggerMinute INTEGER NOT NULL,
+                        repeatDaily INTEGER NOT NULL,
+                        isEnabled INTEGER NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        nextTriggerAtMillis INTEGER NOT NULL,
+                        lastRunAtMillis INTEGER NOT NULL,
+                        lastStatus TEXT NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS scheduled_message_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        ruleId INTEGER NOT NULL,
+                        targetAppName TEXT NOT NULL,
+                        recipientsSummary TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        detail TEXT NOT NULL,
+                        executedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: JarvisDatabase? = null
 
@@ -192,6 +290,7 @@ abstract class JarvisDatabase : RoomDatabase() {
                     JarvisDatabase::class.java,
                     "jarvis_local.db",
                 )
+                    .addMigrations(MIGRATION_7_8)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

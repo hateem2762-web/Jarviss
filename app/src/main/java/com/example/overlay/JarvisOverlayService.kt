@@ -411,6 +411,12 @@ class JarvisOverlayService : Service() {
             context.startForegroundService(intent)
         }
 
+        fun showOverlay(context: Context) = ensureRunning(context)
+
+        fun startCrosshair(context: Context) = ensureRunning(context)
+
+        fun syncMode(context: Context) = ensureRunning(context)
+
         fun updateCursor(snapshot: CursorOverlaySnapshot) {
             _cursorSnapshot.value = snapshot
         }
