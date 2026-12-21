@@ -886,6 +886,8 @@ class JarvisOverlayService : Service() {
             runCatching { context.startService(intent) }
         }
 
+        fun syncMode(context: Context) = ensureRunning(context)
+
         fun updateCursor(snapshot: CursorOverlaySnapshot) {
             _cursorSnapshot.value = snapshot
         }

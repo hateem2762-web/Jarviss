@@ -19,4 +19,27 @@
     <string name="accessibility_permission_needed">Gerçek dokunma, çizim ve yazma için Erişilebilirlik izni gerekli.</string>
     <string name="reminders_empty_title">Hatırlatıcı yok</string>
     <string name="reminders_empty_subtitle">Yeni bir hatırlatıcı eklediğinde burada görünecek.</string>
+    <string name="nav_coordinates">Noktalar</string>
+    <string name="status_ready">Hazır</string>
+    <string name="status_listening">Dinleniyor…</string>
+    <string name="status_thinking">İşleniyor…</string>
+    <string name="hint_command">Komut ver veya sor…</string>
+    <string name="cd_voice_input">Sesli komut başlat veya durdur</string>
+    <string name="cd_send_command">Komutu gönder</string>
+    <string name="cd_clear_chat">Sohbet geçmişini temizle</string>
+    <string name="action_executed">Tamamlandı</string>
+    <string name="action_failed">Başarısız</string>
+    <string name="action_pending">Hazır</string>
+    <string name="action_rerun">Tekrarla</string>
+    <string name="action_show_json">JSON</string>
+    <string name="reminder_channel_name">JARVIS Hatırlatıcılar</string>
+    <string name="reminder_channel_desc">JARVIS tarafından kurulan zamanlı hatırlatıcı bildirimleri ve sesli uyarılar</string>
+    <string name="proactive_channel_name">JARVIS Önemli WhatsApp Uyarıları</string>
+    <string name="proactive_channel_desc">Önem eşiğini aşan WhatsApp mesajları için özet, gerekçe ve hazır cevap taslağı bildirimleri</string>
+    <string name="news_hud_label">JARVIS // GÜNDEM</string>
+    <string name="news_previous">Önceki haber</string>
+    <string name="news_next">Sonraki haber</string>
+    <string name="news_detail">Detaylandır</string>
+    <string name="news_return_chat">Sohbete dön</string>
+    <string name="news_pause_tts">Sesli okumayı duraklat veya devam ettir</string>
 </resources>

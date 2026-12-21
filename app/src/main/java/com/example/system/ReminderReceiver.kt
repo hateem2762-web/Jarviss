@@ -10,8 +10,15 @@ import com.example.R
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val message = intent.getStringExtra(EXTRA_MESSAGE) ?: "JARVIS Hatırlatıcı"
-        val id = intent.getIntExtra(EXTRA_ID, (System.currentTimeMillis() and 0x7FFF).toInt())
+        val message = intent.getStringExtra(EXTRA_REMINDER_MESSAGE)
+            ?: intent.getStringExtra(EXTRA_MESSAGE)
+            ?: "JARVIS Hatırlatıcı"
+        val fallbackId = (System.currentTimeMillis() and 0x7FFF).toInt()
+        val id = if (intent.hasExtra(EXTRA_REMINDER_ID)) {
+            intent.getLongExtra(EXTRA_REMINDER_ID, fallbackId.toLong()).toInt()
+        } else {
+            intent.getIntExtra(EXTRA_ID, fallbackId)
+        }
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -32,5 +39,7 @@ class ReminderReceiver : BroadcastReceiver() {
         const val CHANNEL_ID = "jarvis_reminders"
         const val EXTRA_MESSAGE = "extra_message"
         const val EXTRA_ID = "extra_id"
+        const val EXTRA_REMINDER_MESSAGE = "extra_reminder_message"
+        const val EXTRA_REMINDER_ID = "extra_reminder_id"
     }
 }
