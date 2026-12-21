@@ -29,3 +29,10 @@ A full-stack React, TypeScript, Vite, and Express personal AI assistant interfac
    npm run build
    npm start
    ```
+
+## Android GitHub Actions build
+
+For the Android workflow, download `google-services.json` for the Firebase Android app
+`com.aistudio.jarvis.k7m2qx` and add it as the repository Actions secret
+`GOOGLE_SERVICES_JSON`. Alternatively, store the base64-encoded file in
+`GOOGLE_SERVICES_JSON_BASE64`.
