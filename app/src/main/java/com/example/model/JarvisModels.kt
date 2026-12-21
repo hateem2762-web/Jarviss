@@ -30,7 +30,6 @@ enum class JarvisDestination {
     HOME,
     LIVE_SCREEN,
     NOTES,
-    CANVAS,
     SETTINGS
 }
 
@@ -373,6 +372,8 @@ data class JarvisPreferences(
     val speakReplies: Boolean = true,
     val autoExecuteActions: Boolean = true,
     val continuousCommentaryEnabled: Boolean = false,
+    val floatingBubbleEnabled: Boolean = true,
+    val wakeWordEnabled: Boolean = false,
     val userContext: String = ""
 )
 
@@ -399,8 +400,7 @@ data class MainUiState(
     val preferences: JarvisPreferences = JarvisPreferences(),
     val liveScreen: LiveScreenUiState = LiveScreenUiState(),
     val notes: List<NoteItem> = emptyList(),
-    val reminders: List<ReminderItem> = emptyList(),
-    val canvasStrokes: List<List<NormalizedPoint>> = emptyList()
+    val reminders: List<ReminderItem> = emptyList()
 )
 
 object HudTopicResolver {

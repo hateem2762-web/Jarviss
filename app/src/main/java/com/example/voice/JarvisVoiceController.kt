@@ -1,16 +1,24 @@
 package com.example.voice
 
+import android.Manifest
 import android.content.Context
-import android.content.Intent
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import androidx.core.content.ContextCompat
+import com.example.overlay.JarvisOverlayService
+import com.example.system.VoiceInputManager
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 private const val TAG = "JarvisVoiceController"
 
@@ -24,129 +32,155 @@ class JarvisVoiceController(
     private val onError: (String) -> Unit
 ) {
     private val appContext = context.applicationContext
-    private var speechRecognizer: SpeechRecognizer? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val voiceInputManager = VoiceInputManager(appContext)
+    private var stateJob: Job? = null
+
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var isListening = false
+    private var lastListening = false
+    private var lastPartial = ""
+    private var lastError: String? = null
 
     init {
-        tts = TextToSpeech(appContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val tr = Locale("tr", "TR")
-                tts?.language = tr
-                ttsReady = true
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        onSpeakingChanged(true)
+        initTtsSafely()
+        stateJob = scope.launch {
+            voiceInputManager.state.collect { st ->
+                if (st.isListening != lastListening) {
+                    lastListening = st.isListening
+                    onListeningChanged(st.isListening)
+                    if (!st.isListening) {
+                        JarvisOverlayService.resumeWakeWord(appContext)
                     }
-
-                    override fun onDone(utteranceId: String?) {
-                        onSpeakingChanged(false)
-                    }
-
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        onSpeakingChanged(false)
-                    }
-                })
+                }
+                if (st.partialText.isNotBlank() && st.partialText != lastPartial) {
+                    lastPartial = st.partialText
+                    onPartialResult(st.partialText)
+                }
+                onRmsChanged(st.rmsLevel)
+                val err = st.errorMessage
+                if (!err.isNullOrBlank() && err != lastError) {
+                    lastError = err
+                    onError(err)
+                } else if (err == null) {
+                    lastError = null
+                }
             }
+        }
+    }
+
+    private fun initTtsSafely() {
+        runCatching {
+            tts = TextToSpeech(appContext) { status ->
+                mainHandler.post {
+                    if (status == TextToSpeech.SUCCESS) {
+                        runCatching {
+                            val tr = Locale.forLanguageTag("tr-TR")
+                            val avail = tts?.isLanguageAvailable(tr) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                            if (avail >= TextToSpeech.LANG_AVAILABLE) {
+                                tts?.language = tr
+                            } else {
+                                tts?.language = Locale.getDefault()
+                            }
+                            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                                override fun onStart(utteranceId: String?) {
+                                    mainHandler.post { onSpeakingChanged(true) }
+                                }
+
+                                override fun onDone(utteranceId: String?) {
+                                    mainHandler.post {
+                                        onSpeakingChanged(false)
+                                        JarvisOverlayService.resumeWakeWord(appContext)
+                                    }
+                                }
+
+                                @Deprecated("Deprecated in Java")
+                                override fun onError(utteranceId: String?) {
+                                    mainHandler.post {
+                                        onSpeakingChanged(false)
+                                        JarvisOverlayService.resumeWakeWord(appContext)
+                                    }
+                                }
+                            })
+                            ttsReady = true
+                        }.onFailure { err ->
+                            Log.w(TAG, "TTS configuration failed", err)
+                            ttsReady = false
+                        }
+                    }
+                }
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "TTS initialization failed", err)
+            ttsReady = false
         }
     }
 
     fun startListening() {
-        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            onError("Bu cihazda ses tanıma servisi bulunamadı.")
-            return
-        }
-        stopSpeaking()
-        if (speechRecognizer == null) {
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(appContext).apply {
-                setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        isListening = true
-                        onListeningChanged(true)
+        mainHandler.post {
+            val hasMic = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasMic) {
+                onError("Mikrofon izni gerekli.")
+                return@post
+            }
+
+            stopSpeaking()
+            lastPartial = ""
+            lastError = null
+            voiceInputManager.clearError()
+            JarvisOverlayService.pauseWakeWord(appContext)
+
+            voiceInputManager.startListening { transcript ->
+                mainHandler.post {
+                    if (transcript.isNotBlank()) {
+                        onFinalResult(transcript)
                     }
-
-                    override fun onBeginningOfSpeech() {}
-
-                    override fun onRmsChanged(rmsdB: Float) {
-                        val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-                        onRmsChanged(normalized)
-                    }
-
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-
-                    override fun onEndOfSpeech() {
-                        isListening = false
-                        onListeningChanged(false)
-                        onRmsChanged(0f)
-                    }
-
-                    override fun onError(error: Int) {
-                        isListening = false
-                        onListeningChanged(false)
-                        onRmsChanged(0f)
-                        if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_CLIENT) {
-                            Log.w(TAG, "SpeechRecognizer error=$error")
-                        }
-                    }
-
-                    override fun onResults(results: Bundle?) {
-                        isListening = false
-                        onListeningChanged(false)
-                        onRmsChanged(0f)
-                        val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull()?.trim().orEmpty()
-                        if (text.isNotBlank()) {
-                            onFinalResult(text)
-                        }
-                    }
-
-                    override fun onPartialResults(partialResults: Bundle?) {
-                        val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull()?.trim().orEmpty()
-                        if (text.isNotBlank()) {
-                            onPartialResult(text)
-                        }
-                    }
-
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
-                })
+                }
             }
         }
-
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        }
-        runCatching { speechRecognizer?.startListening(intent) }
-            .onFailure { onError("Mikrofon dinlemesi başlatılamadı.") }
     }
 
     fun stopListening() {
-        isListening = false
-        onListeningChanged(false)
-        onRmsChanged(0f)
-        runCatching { speechRecognizer?.stopListening() }
+        mainHandler.post {
+            voiceInputManager.stopListening()
+            JarvisOverlayService.resumeWakeWord(appContext)
+        }
     }
 
     fun speak(text: String) {
-        if (!ttsReady || text.isBlank()) return
-        stopListening()
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        if (text.isBlank()) return
+        mainHandler.post {
+            if (!ttsReady || tts == null) return@post
+            stopListening()
+            JarvisOverlayService.pauseWakeWord(appContext)
+            runCatching {
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+            }.onFailure { err ->
+                Log.w(TAG, "TTS speak failed", err)
+                onSpeakingChanged(false)
+                JarvisOverlayService.resumeWakeWord(appContext)
+            }
+        }
     }
 
     fun stopSpeaking() {
-        runCatching { tts?.stop() }
-        onSpeakingChanged(false)
+        mainHandler.post {
+            runCatching { tts?.stop() }
+            onSpeakingChanged(false)
+        }
     }
 
-    fun isCurrentlyListening(): Boolean = isListening
+    fun isCurrentlyListening(): Boolean = lastListening
 
     fun release() {
-        runCatching { speechRecognizer?.destroy() }
-        speechRecognizer = null
+        stateJob?.cancel()
+        scope.cancel()
+        voiceInputManager.destroy()
+        runCatching { tts?.stop() }
         runCatching { tts?.shutdown() }
         tts = null
     }

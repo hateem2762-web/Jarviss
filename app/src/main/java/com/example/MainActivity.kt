@@ -33,39 +33,89 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.accessibility.JarvisAccessibilityService
 import com.example.ai.configureAppCheck
 import com.example.model.JarvisDestination
+import com.example.overlay.JarvisOverlayService
 import com.example.screen.JarvisScreenCaptureService
 import com.example.ui.JarvisViewModel
-import com.example.ui.components.DrawingCanvasScreen
 import com.example.ui.screens.AssistantHomeScreen
 import com.example.ui.screens.LiveScreenModeScreen
 import com.example.ui.screens.NotesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.JarvisTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+
+private enum class PendingMicPurpose {
+    NONE,
+    HOME_MIC,
+    LIVE_MUTE,
+    WAKE_WORD
+}
+
+private data class LaunchActionRequest(
+    val id: Long = System.nanoTime(),
+    val openLiveScreen: Boolean = false,
+    val startVoice: Boolean = false,
+    val trailingCommand: String? = null
+)
 
 class MainActivity : ComponentActivity() {
+    private val launchActionFlow = MutableStateFlow<LaunchActionRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // STEP 1: Configure App Check with launch intent before any UI or Firebase calls
         configureAppCheck(this, intent)
+        consumeLaunchIntent(intent)
 
         enableEdgeToEdge()
         setContent {
             JarvisTheme {
-                JarvisRootApp()
+                JarvisRootApp(
+                    launchActionFlow = launchActionFlow,
+                    onConsumeLaunchAction = { launchActionFlow.value = null }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeLaunchIntent(intent)
+    }
+
+    private fun consumeLaunchIntent(intent: Intent?) {
+        if (intent == null) return
+        val openLive = intent.getBooleanExtra(JarvisOverlayService.EXTRA_OPEN_LIVE_SCREEN, false)
+        val startVoice = intent.getBooleanExtra(JarvisOverlayService.EXTRA_START_VOICE, false)
+        val trailing = intent.getStringExtra(JarvisOverlayService.EXTRA_TRAILING_COMMAND)
+        if (openLive || startVoice || !trailing.isNullOrBlank()) {
+            launchActionFlow.value = LaunchActionRequest(
+                openLiveScreen = openLive,
+                startVoice = startVoice,
+                trailingCommand = trailing
+            )
+            intent.removeExtra(JarvisOverlayService.EXTRA_OPEN_LIVE_SCREEN)
+            intent.removeExtra(JarvisOverlayService.EXTRA_START_VOICE)
+            intent.removeExtra(JarvisOverlayService.EXTRA_TRAILING_COMMAND)
+            intent.removeExtra(JarvisOverlayService.EXTRA_WAKE_TRIGGERED)
         }
     }
 }
 
 @androidx.compose.runtime.Composable
-private fun JarvisRootApp(viewModel: JarvisViewModel = viewModel()) {
+private fun JarvisRootApp(
+    launchActionFlow: MutableStateFlow<LaunchActionRequest?>,
+    onConsumeLaunchAction: () -> Unit,
+    viewModel: JarvisViewModel = viewModel()
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val latestFrame by viewModel.latestFrame.collectAsStateWithLifecycle()
     val cursorSnapshot by viewModel.cursorSnapshot.collectAsStateWithLifecycle()
+    val pendingLaunchAction by launchActionFlow.collectAsStateWithLifecycle()
 
     var destination by rememberSaveable { mutableStateOf(JarvisDestination.HOME) }
     var hasAccessibility by remember { mutableStateOf(JarvisAccessibilityService.isAccessibilityEnabled(context)) }
@@ -76,20 +126,63 @@ private fun JarvisRootApp(viewModel: JarvisViewModel = viewModel()) {
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    var pendingMicPurpose by remember { mutableStateOf(PendingMicPurpose.NONE) }
 
-    LaunchedEffect(Unit) {
-        viewModel.bindCanvasNavigator {
-            destination = JarvisDestination.CANVAS
+    // Keep global wake word synced when preferences and mic permission are ready
+    LaunchedEffect(uiState.preferences.wakeWordEnabled, hasMic) {
+        if (uiState.preferences.wakeWordEnabled && hasMic) {
+            JarvisOverlayService.setWakeWordEnabled(context, true)
+        } else {
+            JarvisOverlayService.setWakeWordEnabled(context, false)
         }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    // Handle quick actions from Floating Bubble or Wake Word trigger
+    LaunchedEffect(pendingLaunchAction) {
+        val action = pendingLaunchAction ?: return@LaunchedEffect
+        if (action.openLiveScreen) {
+            destination = JarvisDestination.LIVE_SCREEN
+        }
+        val cmd = action.trailingCommand?.trim()
+        when {
+            !cmd.isNullOrBlank() -> {
+                viewModel.submitCommand(cmd, fromLiveScreen = action.openLiveScreen)
+            }
+            action.startVoice -> {
+                if (hasMic) {
+                    viewModel.startVoiceListening()
+                } else {
+                    pendingMicPurpose = PendingMicPurpose.HOME_MIC
+                }
+            }
+        }
+        onConsumeLaunchAction()
+    }
+
+    // Show floating bubble when leaving app / pressing Home or Back, hide when returning inside app
+    DisposableEffect(lifecycleOwner, uiState.preferences.floatingBubbleEnabled, uiState.preferences.wakeWordEnabled) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                hasAccessibility = JarvisAccessibilityService.isAccessibilityEnabled(context)
-                hasOverlay = Settings.canDrawOverlays(context)
-                hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                    PackageManager.PERMISSION_GRANTED
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    hasAccessibility = JarvisAccessibilityService.isAccessibilityEnabled(context)
+                    hasOverlay = Settings.canDrawOverlays(context)
+                    hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    JarvisOverlayService.hideBubble(context)
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    val canOverlay = Settings.canDrawOverlays(context)
+                    if (uiState.preferences.floatingBubbleEnabled && canOverlay) {
+                        JarvisOverlayService.showBubble(context)
+                    }
+                    if (uiState.preferences.wakeWordEnabled &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        JarvisOverlayService.resumeWakeWord(context)
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -100,8 +193,17 @@ private fun JarvisRootApp(viewModel: JarvisViewModel = viewModel()) {
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasMic = granted
+        val purpose = pendingMicPurpose
+        pendingMicPurpose = PendingMicPurpose.NONE
         if (granted) {
-            viewModel.toggleMicListening()
+            when (purpose) {
+                PendingMicPurpose.HOME_MIC -> viewModel.toggleMicListening()
+                PendingMicPurpose.LIVE_MUTE -> viewModel.toggleLiveMicMute()
+                PendingMicPurpose.WAKE_WORD -> viewModel.setWakeWordEnabled(true)
+                PendingMicPurpose.NONE -> Unit
+            }
+        } else if (purpose == PendingMicPurpose.WAKE_WORD) {
+            viewModel.setWakeWordEnabled(false)
         }
     }
 
@@ -150,6 +252,7 @@ private fun JarvisRootApp(viewModel: JarvisViewModel = viewModel()) {
         if (hasMic) {
             viewModel.toggleMicListening()
         } else {
+            pendingMicPurpose = PendingMicPurpose.HOME_MIC
             micLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -163,7 +266,6 @@ private fun JarvisRootApp(viewModel: JarvisViewModel = viewModel()) {
             uiState = uiState,
             onOpenLiveScreen = { destination = JarvisDestination.LIVE_SCREEN },
             onOpenNotes = { destination = JarvisDestination.NOTES },
-            onOpenCanvas = { destination = JarvisDestination.CANVAS },
             onOpenSettings = { destination = JarvisDestination.SETTINGS },
             onMicClick = onMicAction,
             onSendTextCommand = { cmd -> viewModel.submitCommand(cmd, fromLiveScreen = false) }
@@ -181,11 +283,14 @@ private fun JarvisRootApp(viewModel: JarvisViewModel = viewModel()) {
             onToggleScreenShare = toggleScreenShare,
             onToggleContinuousCommentary = viewModel::toggleContinuousCommentary,
             onToggleMicMute = {
-                if (hasMic) viewModel.toggleLiveMicMute()
-                else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                if (hasMic) {
+                    viewModel.toggleLiveMicMute()
+                } else {
+                    pendingMicPurpose = PendingMicPurpose.LIVE_MUTE
+                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
             },
             onAnalyzeNow = viewModel::analyzeCurrentScreenNow,
-            onOpenCanvas = { destination = JarvisDestination.CANVAS },
             onStopAgent = viewModel::stopActiveAgent,
             onClose = { destination = JarvisDestination.HOME }
         )
@@ -197,13 +302,6 @@ private fun JarvisRootApp(viewModel: JarvisViewModel = viewModel()) {
             onBack = { destination = JarvisDestination.HOME }
         )
 
-        JarvisDestination.CANVAS -> DrawingCanvasScreen(
-            agentStrokes = uiState.canvasStrokes,
-            onAddStroke = viewModel::addCanvasStroke,
-            onClearAll = viewModel::clearCanvas,
-            onBack = { destination = JarvisDestination.HOME }
-        )
-
         JarvisDestination.SETTINGS -> SettingsScreen(
             preferences = uiState.preferences,
             hasAccessibility = hasAccessibility,
@@ -212,10 +310,27 @@ private fun JarvisRootApp(viewModel: JarvisViewModel = viewModel()) {
             onSelectExecutionMode = viewModel::setExecutionMode,
             onToggleSpeakReplies = viewModel::setSpeakReplies,
             onToggleAutoExecute = viewModel::setAutoExecuteActions,
+            onToggleFloatingBubble = { enabled ->
+                viewModel.setFloatingBubbleEnabled(enabled)
+                if (enabled && !hasOverlay) {
+                    openOverlaySettings()
+                }
+            },
+            onToggleWakeWord = { enabled ->
+                if (enabled && !hasMic) {
+                    pendingMicPurpose = PendingMicPurpose.WAKE_WORD
+                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    viewModel.setWakeWordEnabled(enabled)
+                }
+            },
             onSelectCommentaryInterval = viewModel::setCommentaryInterval,
             onOpenAccessibilitySettings = { JarvisAccessibilityService.openAccessibilitySettings(context) },
             onOpenOverlaySettings = openOverlaySettings,
-            onRequestMicPermission = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+            onRequestMicPermission = {
+                pendingMicPurpose = PendingMicPurpose.NONE
+                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            },
             onBack = { destination = JarvisDestination.HOME }
         )
     }

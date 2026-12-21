@@ -20,8 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.ScreenShare
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.model.JarvisVisualState
@@ -62,7 +64,6 @@ fun AssistantHomeScreen(
     uiState: MainUiState,
     onOpenLiveScreen: () -> Unit,
     onOpenNotes: () -> Unit,
-    onOpenCanvas: () -> Unit,
     onOpenSettings: () -> Unit,
     onMicClick: () -> Unit,
     onSendTextCommand: (String) -> Unit
@@ -101,12 +102,6 @@ fun AssistantHomeScreen(
                     modifier = Modifier.testTag("home_notes_button")
                 ) {
                     Icon(Icons.Rounded.EditNote, contentDescription = "Notlar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(
-                    onClick = onOpenCanvas,
-                    modifier = Modifier.testTag("home_canvas_button")
-                ) {
-                    Icon(Icons.Rounded.Brush, contentDescription = "Çizim Tuvali", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(
                     onClick = onOpenSettings,
@@ -174,10 +169,28 @@ fun AssistantHomeScreen(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                placeholder = { Text("Bir komut yaz…") },
+                placeholder = {
+                    Text(
+                        "Bir komut yaz…",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(999.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(
+                    onSend = {
+                        val trimmed = inputText.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onSendTextCommand(trimmed)
+                            inputText = ""
+                        }
+                    }
+                ),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    cursorColor = JarvisCyan,
                     focusedBorderColor = JarvisPrimary,
                     unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
                     focusedContainerColor = JarvisSurface,

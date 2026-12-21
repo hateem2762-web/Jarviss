@@ -18,6 +18,8 @@ class JarvisLocalStore(context: Context) {
             speakReplies = prefs.getBoolean(KEY_SPEAK_REPLIES, true),
             autoExecuteActions = prefs.getBoolean(KEY_AUTO_EXECUTE, true),
             continuousCommentaryEnabled = prefs.getBoolean(KEY_CONTINUOUS_COMMENTARY, false),
+            floatingBubbleEnabled = prefs.getBoolean(KEY_FLOATING_BUBBLE, true),
+            wakeWordEnabled = prefs.getBoolean(KEY_WAKE_WORD, false),
             userContext = prefs.getString(KEY_USER_CONTEXT, "").orEmpty()
         )
     }
@@ -29,6 +31,8 @@ class JarvisLocalStore(context: Context) {
             .putBoolean(KEY_SPEAK_REPLIES, preferences.speakReplies)
             .putBoolean(KEY_AUTO_EXECUTE, preferences.autoExecuteActions)
             .putBoolean(KEY_CONTINUOUS_COMMENTARY, preferences.continuousCommentaryEnabled)
+            .putBoolean(KEY_FLOATING_BUBBLE, preferences.floatingBubbleEnabled)
+            .putBoolean(KEY_WAKE_WORD, preferences.wakeWordEnabled)
             .putString(KEY_USER_CONTEXT, preferences.userContext)
             .apply()
     }
@@ -121,6 +125,8 @@ class JarvisLocalStore(context: Context) {
         private const val KEY_SPEAK_REPLIES = "speak_replies"
         private const val KEY_AUTO_EXECUTE = "auto_execute_actions"
         private const val KEY_CONTINUOUS_COMMENTARY = "continuous_commentary"
+        private const val KEY_FLOATING_BUBBLE = "floating_bubble_enabled"
+        private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_USER_CONTEXT = "user_context"
         private const val KEY_NOTES = "notes_json"
         private const val KEY_REMINDERS = "reminders_json"

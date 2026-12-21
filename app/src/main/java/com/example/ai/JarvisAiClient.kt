@@ -172,11 +172,14 @@ class JarvisAiClient {
         - Çoklu komutlarda (ör. "ibis Paint'e gir, yeni çizim tablosu aç ve yuvarlak çiz"):
           1. İlgili uygulama henüz açık değilse önce LAUNCH_APP adımı üret ve needsNextScreenCheck=true döndür.
           2. Uygulama ekrandaysa gördüğün düğmelere TAP_POINT ile bas, gerekiyorsa needsNextScreenCheck=true ile sonraki ekranı kontrol ettir.
-          3. Çizim tuvali ekrandaysa DRAW_SHAPE (ör. CIRCLE, x=500, y=500, radius=180) veya DRAW_STROKE_PATH kullan.
+          3. Çizim tuvali ekrandaysa DRAW_SHAPE (ör. CIRCLE, x=500, y=500, radius=180) veya DRAW_STROKE_PATH kullan (yalnızca gerçek çizim uygulamalarında).
+        - Mesajlaşma komutlarında (ör. "WhatsApp'ta Ahmet'e selam yaz"):
+          1. Saat/zaman planlama yapma; hemen ilgili uygulamayı LAUNCH_APP ile aç ve needsNextScreenCheck=true döndür.
+          2. Sohbet/arama ekranında kişiye dokun, mesaj kutusuna TYPE_TEXT ile metni yaz ve gönder düğmesine TAP_POINT ile bas.
         - Not alma komutlarında seçilen yürütme moduna uy:
           - BACKGROUND: SAVE_BACKGROUND_NOTE adımını kullan (ön planı bozmadan kaydet).
           - FLOATING: OPEN_FLOATING_WINDOW ile kayan not penceresini aç ve text alanına yazılacak metni koy.
-          - FOREGROUND: İstenen Notlar uygulamasını (veya kullanıcı belirtmediyse JARVIS Notlar ekranını) açıp TYPE_TEXT / SAVE_BACKGROUND_NOTE ile yaz.
+          - FOREGROUND: İstenen Notlar uygulamasını açıp TYPE_TEXT ile yaz; belirtilmediyse SAVE_BACKGROUND_NOTE kullan.
         - Şifre, PIN, ödeme veya kart bilgisi istenen ekranlarda asla tıklama/yazma adımı üretme.
         - Sürekli yorum (isContinuousCommentary=true) modunda ekranda anlamlı bir değişiklik yoksa shouldSpeak=false ve steps=[] döndür.
     """.trimIndent()
